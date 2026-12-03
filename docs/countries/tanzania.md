@@ -5,7 +5,8 @@ dashboard, step by step, **with conda only** — no Docker.
 
 ## What is verified against what
 
-Lead days 1, 3, 5 and 7, on a 0.05° grid (TMA's national grid: 28.3–41.5° E, 12.8° S–0.1° N).
+**GraphCast** forecasts at lead days 1, 3, 5, 7 and 9, on a 0.05° grid (TMA's national grid:
+28.3–41.5° E, 12.8° S–0.1° N; the forecasts and both truths share it exactly).
 
 | variable | truth | years |
 |---|---|---|
@@ -13,9 +14,11 @@ Lead days 1, 3, 5 and 7, on a 0.05° grid (TMA's national grid: 28.3–41.5° E,
 | **Daily maximum temperature** (°C) | `chirts` — CHIRTS-ERA5 | 2016–2025 |
 | **Daily minimum temperature** (°C) | `chirts` — CHIRTS-ERA5 | 2016–2025 |
 
-| forecasts | |
-|---|---|
-| `graphcast`, `ifs` | the same models and layout as every other country |
+| forecasts | years | lead days |
+|---|---|---|
+| `graphcast` | 2016–2025 | 1, 3, 5, 7, 9 |
+
+There is **no IFS** for Tanzania: every score, calibrated or not, is GraphCast's.
 
 All of it comes from one place, TMA's folder in the africlimate verification bucket:
 `gs://africlimate-verification/TMA-local-engine`.
@@ -93,13 +96,15 @@ First a dry run (it lists what it would fetch, and downloads nothing), then for 
 ./scripts/fetch_country.sh --apply
 ```
 
-The observations are about 1.3 GB; the forecasts come on top. Re-running is safe and
-resumes an interrupted download. It writes to `data/tanzania/`:
+181 files, about **11 GB** (forecasts ~9.4 GB, observations ~1.3 GB, the elevation map
+0.9 MB): check the disk has room first (`df -h .`). Re-running is safe and resumes an
+interrupted download. It writes to `data/tanzania/`:
 
 ```
-data/tanzania/forecast/gridded/{precipitation,temperature_max,temperature_min}/{year}/{graphcast,ifs}/{lead}h.nc
+data/tanzania/forecast/gridded/{precipitation,temperature_max,temperature_min}/{year}/graphcast/{24,72,120,168,216}h.nc
 data/tanzania/truth/chirps/gridded/precipitation/{year}.nc
 data/tanzania/truth/chirts/gridded/{temperature_max,temperature_min}/{year}.nc
+data/tanzania/assets/dem.nc
 ```
 
 No access to the bucket? Fetch from a copy of the folder (a USB drive, a shared disk):
@@ -112,12 +117,14 @@ No access to the bucket? Fetch from a copy of the folder (a USB drive, a shared 
 ./scripts/run_pipeline.sh --variable temperature_max       # Tmax against CHIRTS, same slice
 ./scripts/run_pipeline.sh --variable temperature_min       # Tmin against CHIRTS
 ./scripts/run_pipeline.sh --full                           # everything: 3 variables, 2022 and 2024, days 1–7
+./scripts/run_pipeline.sh --full --leads 1,3,5,7,9         # ... and day 9, which Tanzania also has
 ```
 
 Each run does three stages — raw skill, IDR calibration, calibrated skill — and every
 truth on disk is used: CHIRPS for rainfall, CHIRTS for the temperatures. `--year 2025`
 tests one more year with the same training. Training follows one rule for every country:
-the years 2016–2021, each model on the years it has (IFS starts in 2018). Tanzania is a big
+the years 2016–2021; the pipeline runs the models it finds on disk, so here GraphCast
+only. Tanzania is a big
 grid (68,112 cells, 30,817 in Tanzania), so `--full` takes a while: start it, then
 read the dashboard when it ends.
 
@@ -150,7 +157,7 @@ In **`config/verification.toml`** under `[Tanzania.*]`:
 | Tmax thresholds | 30, 31, 32, 33, 34, 35 °C |
 | Tmin thresholds | 20, 22, 24, 26 °C (warm nights) |
 | Seasons | `ond` Oct–Dec (Vuli) · `ndjfma` Nov–Apr (Msimu) · `mam` Mar–May (Masika) · `jjas` Jun–Sep (cool dry) (plus `yearly`) |
-| Altitude bands | 0–500 / 500–1000 / 1000–1500 / >1500 m — **provisional**, see below |
+| Altitude bands | 0–500 / 500–1000 / 1000–1500 / >1500 m (18 / 23 / 48 / 11 % of the land cells) |
 | Regions | 31 regions and 170 districts (`verification/assets/admin_boundaries/tanzania/`) |
 
 The rungs were checked on 2020 inside Tanzania: rain ≥ 1 mm falls on 26 % of cell-days
@@ -172,9 +179,11 @@ no extra runs.
 
 Read once before quoting a number.
 
-- **No elevation map yet.** TMA's folder has no `assets/dem.nc`, so the altitude bands
-  are unavailable (the fetch says so). When it arrives, re-fetch, then recut the bands so
-  each holds a usable share of the land cells.
+- **One model.** Only GraphCast is in TMA's folder, so there is no IFS to compare with,
+  unlike Kenya or Rwanda.
+- **The elevation map is ETOPO1 bedrock** at 1 arc-minute (the same source as Kenya's),
+  interpolated to the 0.05° grid. Kilimanjaro's summit cells read ~5,100 m; the top band
+  starts at 1,500 m and holds the Southern Highlands, Kilimanjaro, Meru and the Usambaras.
 - **Small districts cannot carry a threshold curve.** 21 of 170 districts have fewer than
   10 cells (median: 104) — the town councils (Musoma, Kigoma, Moshi and Bukoba Urban,
   Tunduma: 2–3 cells each) and Zanzibar's districts; `Mjini` (Zanzibar town) has none.

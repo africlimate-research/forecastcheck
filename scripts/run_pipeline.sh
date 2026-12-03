@@ -102,6 +102,16 @@ truths() {
   return 0
 }
 
+# The models with forecasts on disk for one shape and variable, among those the pipeline
+# runs (GraphCast first, then IFS). A country may have only one: Tanzania has GraphCast.
+models_on_disk() {   # models_on_disk <shape> <variable>
+  local m
+  for m in graphcast ifs; do
+    compgen -G "$data/forecast/$1/$2/*/$m" >/dev/null && echo "$m"
+  done
+  return 0
+}
+
 # Every requested test year must have this truth; say which years it does have if not.
 check_years() {   # check_years <product> <shape> <variable>
   local y have
@@ -124,7 +134,9 @@ for shape in gridded station; do
     for variable in $VARIABLES; do
       [ -d "$data/truth/$product/$shape/$variable" ] || continue
       check_years "$product" "$shape" "$variable"
-      echo "── $shape, $variable, against $product"
+      models=($(models_on_disk "$shape" "$variable"))
+      [ "${#models[@]}" -gt 0 ] || die "no GraphCast or IFS forecasts for $variable ($shape) under $data/forecast (fetch them first)"
+      echo "── $shape, $variable, against $product (models: ${models[*]})"
       if [ "$shape" = gridded ]; then
         station_flag=(); raw_metrics=(mae bias pearsonr spearmanr)
       else
@@ -133,10 +145,10 @@ for shape in gridded station; do
       fi
 
       python -m verification.run ${station_flag[@]+"${station_flag[@]}"} \
-          --model graphcast ifs --variable "$variable" --metric "${raw_metrics[@]}" \
+          --model "${models[@]}" --variable "$variable" --metric "${raw_metrics[@]}" \
           --lead-day $lead_days --year "${years[@]}" --product "$product"
 
-      for model in graphcast ifs; do
+      for model in "${models[@]}"; do
         for y in "${years[@]}"; do
           if [ "$shape" = gridded ]; then
             python -m calibration.run --variable "$variable" --model "$model" \
@@ -149,7 +161,7 @@ for shape in gridded station; do
       done
 
       python -m verification.run ${station_flag[@]+"${station_flag[@]}"} \
-          --model graphcast-idr ifs-idr --variable "$variable" \
+          --model "${models[@]/%/-idr}" --variable "$variable" \
           --metric crps roc reliability cost_loss \
           --lead-day $lead_days --year "${years[@]}" --product "$product"
       ran=$((ran + 1))
