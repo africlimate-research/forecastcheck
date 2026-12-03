@@ -28,6 +28,10 @@ SEASONS: dict[str, tuple[str, tuple[int, ...] | None]] = {
     "mam":    ("MAM (Mar–May)", (3, 4, 5)),            # long rains (Itumba)
     "jja":    ("JJA (Jun–Aug)", (6, 7, 8)),            # long dry season (Icyi)
     "son":    ("SON (Sep–Nov)", (9, 10, 11)),          # short rains (Umuhindo)
+    # Tanzania (TMA): the bimodal north and east use mam and ond, the unimodal centre
+    # and south one long season, ndjfma; jjas (above) is the cool dry season.
+    "ond":    ("OND (Oct–Dec)", (10, 11, 12)),         # short rains (Vuli)
+    "ndjfma": ("NDJFMA (Nov–Apr)", (11, 12, 1, 2, 3, 4)),  # unimodal rains (Msimu)
 }
 
 #: Which seasons each country offers. ``yearly`` is implicit and always first; a country
@@ -39,6 +43,9 @@ SEASONS_BY_COUNTRY: dict[str, tuple[str, ...]] = {
     # Bimodal rains (April, November): fmam pools the driest month with the wettest.
     "Kenya": ("ondj", "fmam", "jjas"),
     "Rwanda": ("djf", "mam", "jja", "son"),
+    # TMA's own seasons; mam (Masika) and ndjfma (Msimu) overlap on purpose: each
+    # serves a different rainfall regime.
+    "Tanzania": ("ond", "ndjfma", "mam", "jjas"),
 }
 
 DEFAULT_SEASON_SLUG: str = "yearly"

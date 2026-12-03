@@ -38,6 +38,7 @@ REGION_COUNTRIES: dict[str, list[str] | None] = {
     "Sierra Leone": ["Sierra Leone"],
     "Kenya": ["Kenya"],
     "Rwanda": ["Rwanda"],
+    "Tanzania": ["Tanzania"],
 }
 
 

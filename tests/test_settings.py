@@ -228,7 +228,8 @@ def test_s9_the_committed_file_parses_and_holds_senegal():
     from verification import diagnostics, seasons, store
 
     settings._load.cache_clear()
-    assert settings.configured_countries() == ("kenya", "rwanda", "senegal", "sierra leone")
+    assert settings.configured_countries() == ("kenya", "rwanda", "senegal", "sierra leone",
+                                                    "tanzania")
     assert settings.thresholds("temperature_max", "Senegal") == (
         37, 38, 39, 40, 41, 42, 43, 44, 45)
     assert settings.thresholds("temperature_min", "Senegal") == ()
@@ -283,6 +284,26 @@ def test_s9d_the_committed_file_holds_rwanda():
     assert tuple(settings.seasons("Rwanda")) == seasons.SEASONS_BY_COUNTRY["Rwanda"] \
         == ("djf", "mam", "jja", "son")
     assert seasons.season_months("djf") == (12, 1, 2)
+
+
+def test_s9e_the_committed_file_holds_tanzania():
+    """Tanzania's block: three variables (rain against CHIRPS, Tmax and Tmin against
+    CHIRTS), each with its own ladder, and TMA's four seasons."""
+    from verification import diagnostics, seasons, store
+
+    settings._load.cache_clear()
+    rain = (1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60)
+    assert settings.thresholds("precipitation", "Tanzania") == rain
+    assert store.exceedance_thresholds("precipitation", "Tanzania") == rain
+    assert settings.thresholds("temperature_max", "Tanzania") == (30, 31, 32, 33, 34, 35)
+    assert settings.thresholds("temperature_min", "Tanzania") == (20, 22, 24, 26)
+    assert store.has_exceedance("temperature_min", "Tanzania")
+    assert list(diagnostics.altitude_bands("Tanzania")) == [
+        "all", "0-500", "500-1000", "1000-1500", ">1500"]
+    assert tuple(settings.seasons("Tanzania")) == seasons.SEASONS_BY_COUNTRY["Tanzania"] \
+        == ("ond", "ndjfma", "mam", "jjas")
+    assert seasons.season_months("ndjfma") == (11, 12, 1, 2, 3, 4)
+    assert seasons.season_months("ond") == (10, 11, 12)
 
 
 # --------------------------------------------------------------------------- s10

@@ -1,0 +1,193 @@
+# Tanzania (TMA)
+
+Tanzania Meteorological Authority. This page takes you from a fresh machine to the
+dashboard, step by step, **with conda only** — no Docker.
+
+## What is verified against what
+
+Lead days 1, 3, 5 and 7, on a 0.05° grid (TMA's national grid: 28.3–41.5° E, 12.8° S–0.1° N).
+
+| variable | truth | years |
+|---|---|---|
+| **Precipitation** (mm/day) | `chirps` — CHIRPS v2.0, 0.05° | 2016–2025 |
+| **Daily maximum temperature** (°C) | `chirts` — CHIRTS-ERA5 | 2016–2025 |
+| **Daily minimum temperature** (°C) | `chirts` — CHIRTS-ERA5 | 2016–2025 |
+
+| forecasts | |
+|---|---|
+| `graphcast`, `ifs` | the same models and layout as every other country |
+
+All of it comes from one place, TMA's folder in the africlimate verification bucket:
+`gs://africlimate-verification/TMA-local-engine`.
+
+---
+
+## Step by step (conda)
+
+Works on Linux (including the DGX Spark) and macOS. Run every command from the
+repository folder.
+
+### 1. Install conda (once per machine)
+
+Install [Miniforge](https://github.com/conda-forge/miniforge), then open a new terminal
+and check it:
+
+```bash
+conda --version
+```
+
+### 2. Get the code
+
+```bash
+git clone https://github.com/africlimate-research/forecastcheck.git
+cd forecastcheck
+```
+
+Already have it? Bring it up to date instead: `git checkout main && git pull`.
+
+### 3. Create the environment (once, a few minutes)
+
+```bash
+conda env create -f environment.yml
+conda activate forecastcheck
+```
+
+`conda activate forecastcheck` is needed in **every new terminal** before the commands
+below. The environment already holds the Google Cloud CLI (`gcloud`) the fetch uses.
+
+After a `git pull` that changed `environment.yml`, update it:
+`conda env update -f environment.yml --prune`.
+
+### 4. Check the installation
+
+```bash
+python -m pytest tests/          # needs no data; ends with "passed"
+```
+
+### 5. Choose Tanzania (once per machine)
+
+```bash
+echo tanzania > .deployment
+```
+
+Every command and the dashboard now run as Tanzania. `.deployment` is not in git, so
+`git pull` never changes it.
+
+### 6. Give access to the bucket
+
+The bucket is private. Either point at a Google Cloud key **by its path** — never copy
+the key into the repository:
+
+```bash
+export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json   # e.g. on the DGX Spark
+```
+
+or sign in as yourself, once: `gcloud auth login`.
+
+### 7. Fetch the data
+
+First a dry run (it lists what it would fetch, and downloads nothing), then for real:
+
+```bash
+./scripts/fetch_country.sh
+./scripts/fetch_country.sh --apply
+```
+
+The observations are about 1.3 GB; the forecasts come on top. Re-running is safe and
+resumes an interrupted download. It writes to `data/tanzania/`:
+
+```
+data/tanzania/forecast/gridded/{precipitation,temperature_max,temperature_min}/{year}/{graphcast,ifs}/{lead}h.nc
+data/tanzania/truth/chirps/gridded/precipitation/{year}.nc
+data/tanzania/truth/chirts/gridded/{temperature_max,temperature_min}/{year}.nc
+```
+
+No access to the bucket? Fetch from a copy of the folder (a USB drive, a shared disk):
+`./scripts/fetch_country.sh --from /path/to/TMA-local-engine --apply`.
+
+### 8. Run the pipeline
+
+```bash
+./scripts/run_pipeline.sh                                  # quick: rainfall, 2022, lead days 1 and 3
+./scripts/run_pipeline.sh --variable temperature_max       # Tmax against CHIRTS, same slice
+./scripts/run_pipeline.sh --variable temperature_min       # Tmin against CHIRTS
+./scripts/run_pipeline.sh --full                           # everything: 3 variables, 2022 and 2024, days 1–7
+```
+
+Each run does three stages — raw skill, IDR calibration, calibrated skill — and every
+truth on disk is used: CHIRPS for rainfall, CHIRTS for the temperatures. `--year 2025`
+tests one more year with the same training. Training follows one rule for every country:
+the years 2016–2021, each model on the years it has (IFS starts in 2018). Tanzania is a big
+grid (68,112 cells, 30,817 in Tanzania), so `--full` takes a while: start it, then
+read the dashboard when it ends.
+
+The commands each stage runs are in the README ("Running it") — use them to run one stage
+by hand.
+
+### 9. Open the dashboard
+
+```bash
+streamlit run ui/app.py          # http://localhost:8501
+```
+
+On the DGX Spark, forward the port from your laptop first, then open the same address:
+
+```bash
+ssh -L 8501:localhost:8501 <user>@<host>
+```
+
+Stop it with `Ctrl+C`. Restart it after a pipeline run, so it finds the new files.
+
+---
+
+## Settings
+
+In **`config/verification.toml`** under `[Tanzania.*]`:
+
+| | |
+|---|---|
+| Rain thresholds | 1, 5, 10 … 60 mm/day (13 rungs, the same as Kenya and Rwanda) |
+| Tmax thresholds | 30, 31, 32, 33, 34, 35 °C |
+| Tmin thresholds | 20, 22, 24, 26 °C (warm nights) |
+| Seasons | `ond` Oct–Dec (Vuli) · `ndjfma` Nov–Apr (Msimu) · `mam` Mar–May (Masika) · `jjas` Jun–Sep (cool dry) (plus `yearly`) |
+| Altitude bands | 0–500 / 500–1000 / 1000–1500 / >1500 m — **provisional**, see below |
+| Regions | 31 regions and 170 districts (`verification/assets/admin_boundaries/tanzania/`) |
+
+The rungs were checked on 2020 inside Tanzania: rain ≥ 1 mm falls on 26 % of cell-days
+and ≥ 60 mm on 0.3 %; Tmax ≥ 30 °C on 40 % and ≥ 35 °C on 0.6 %; Tmin ≥ 20 °C on 48 % and
+≥ 26 °C on about 5 %.
+
+**Seasons follow TMA's two rainfall regimes.** The north, the north-east and the coast are
+bimodal: read `ond` (Vuli) and `mam` (Masika). The centre, west and south are unimodal:
+read `ndjfma` (Msimu). `ndjfma` crosses the year: Nov–Dec and Jan–Apr of the same
+verification year. `jjas` is dry almost everywhere.
+
+The boundaries are OCHA's COD-AB for Tanzania (2018, Tanzania National Bureau of
+Statistics / UN OCHA ROSA, CC BY-IGO): the 170 districts, each carrying its region; the
+regions, mainland and Zanzibar, are unions of their districts. Curves are pooled per
+district and summed to regions and the country at read time, so regions and seasons need
+no extra runs.
+
+## Known limits of this data
+
+Read once before quoting a number.
+
+- **No elevation map yet.** TMA's folder has no `assets/dem.nc`, so the altitude bands
+  are unavailable (the fetch says so). When it arrives, re-fetch, then recut the bands so
+  each holds a usable share of the land cells.
+- **Small districts cannot carry a threshold curve.** 21 of 170 districts have fewer than
+  10 cells (median: 104) — the town councils (Musoma, Kigoma, Moshi and Bukoba Urban,
+  Tunduma: 2–3 cells each) and Zanzibar's districts; `Mjini` (Zanzibar town) has none.
+  Read their region or the national view; the sample box under each chart gives the event
+  count. Zanzibar's regions are small too (Mjini Magharibi: 5 cells).
+- **The national score includes lake water; districts do not.** The country mask covers
+  Tanzania's parts of lakes Victoria, Tanganyika and Nyasa, and CHIRPS and CHIRTS have
+  values there. About 2,000 cells (6.5 % of the country) lie in no district, mostly over
+  Victoria and Tanganyika: they count in the national score, through the `unassigned`
+  region, but in no region or district.
+- **CHIRTS-ERA5 nights run warm.** In 2020 the mean Tmin is 26.6 °C at Dar es Salaam and
+  15.1 °C at Njombe. Thresholds are set on this data, not on station climatology: a
+  "26 °C night" here is the warmest ~5 % of CHIRTS-ERA5 cell-days.
+- **CHIRPS's rain day is 00–00 UTC**, six hours earlier than the forecasts' 06–06 UTC day.
+- **The test years must come after 2021** (2022, 2024, 2025); CHIRPS and CHIRTS run to
+  2025.

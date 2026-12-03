@@ -61,6 +61,11 @@ case "$country" in
   kenya|rwanda)
     all_variables="precipitation"
     quick_variables="precipitation"; quick_product="" ;;   # every truth: they are small
+  tanzania)
+    # Rainfall against CHIRPS, Tmax and Tmin against CHIRTS. The quick slice is rainfall;
+    # --full (or --variable temperature_max / temperature_min) adds the temperatures.
+    all_variables="precipitation temperature_max temperature_min"
+    quick_variables="precipitation"; quick_product="" ;;
   africa) die "no country selected: write one to .deployment first, e.g. echo senegal > .deployment" ;;
   *)      die "no pipeline is written for '$country' yet: run the steps from its page in docs/countries/" ;;
 esac
