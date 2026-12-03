@@ -24,8 +24,9 @@
 #   raw/               -> forecast/
 #   CHIRTS             -> chirts            (path segments are lowercase)
 #
-# Models: GraphCast and IFS, the two the pipeline runs; --with-aifs adds AIFS (single and
-# ensemble). Other folders in the bucket are not fetched: ForecastCheck cannot read them.
+# Models: GraphCast and IFS by default; --with-aifs adds AIFS (single and ensemble), and
+# run_pipeline.sh then runs every model it finds. Other folders in the bucket are not
+# fetched: ForecastCheck cannot read them.
 #
 # Access. A private bucket is read with Google Cloud credentials, referenced by PATH only:
 #   export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json   # e.g. on the DGX Spark

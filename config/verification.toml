@@ -147,8 +147,8 @@ label  = "SON (Sep–Nov)"         # short rains (Umuhindo)
 
 
 # ═════════════════════════════════════════════════════════════════════════ Tanzania
-# Three variables, from TMA's folder: GraphCast rainfall (mm/day) against CHIRPS, Tmax
-# and Tmin (degC) against CHIRTS-ERA5. Rungs checked on 2020 inside Tanzania (30,817 cells):
+# Three variables, from TMA's folder (GraphCast, IFS, AIFS single and ensemble): rainfall
+# (mm/day) against CHIRPS, Tmax and Tmin (degC) against CHIRTS-ERA5. Rungs checked on 2020 inside Tanzania (30,817 cells):
 #   rain  1 mm on 26 % of cell-days, 60 mm on 0.3 % — Kenya's ladder, so the two compare
 #   Tmax  30 degC on 40 %, 35 degC on 0.6 % (36 degC: 0.09 %, too rare for a district)
 #   Tmin  warm nights: 20 degC on 48 %, 26 degC on ~5 % (CHIRTS-ERA5 nights run warm)

@@ -102,11 +102,14 @@ truths() {
   return 0
 }
 
-# The models with forecasts on disk for one shape and variable, among those the pipeline
-# runs (GraphCast first, then IFS). A country may have only one: Tanzania has GraphCast.
+# The models with forecasts on disk for one shape and variable, in a fixed order:
+# GraphCast, IFS, then AIFS (single and ensemble), which fetch_country.sh --with-aifs
+# brings in. Each model is calibrated and scored on the years it has; a year or lead it
+# lacks is skipped with a note, not fatal. Countries differ: Tanzania has all four for
+# rainfall and Tmax, but only GraphCast and IFS for Tmin.
 models_on_disk() {   # models_on_disk <shape> <variable>
   local m
-  for m in graphcast ifs; do
+  for m in graphcast ifs aifs_single aifs_ens; do
     compgen -G "$data/forecast/$1/$2/*/$m" >/dev/null && echo "$m"
   done
   return 0
@@ -135,7 +138,7 @@ for shape in gridded station; do
       [ -d "$data/truth/$product/$shape/$variable" ] || continue
       check_years "$product" "$shape" "$variable"
       models=($(models_on_disk "$shape" "$variable"))
-      [ "${#models[@]}" -gt 0 ] || die "no GraphCast or IFS forecasts for $variable ($shape) under $data/forecast (fetch them first)"
+      [ "${#models[@]}" -gt 0 ] || die "no forecasts for $variable ($shape) under $data/forecast (fetch them first)"
       echo "── $shape, $variable, against $product (models: ${models[*]})"
       if [ "$shape" = gridded ]; then
         station_flag=(); raw_metrics=(mae bias pearsonr spearmanr)

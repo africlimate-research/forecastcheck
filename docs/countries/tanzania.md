@@ -5,8 +5,8 @@ dashboard, step by step, **with conda only** — no Docker.
 
 ## What is verified against what
 
-**GraphCast** forecasts at lead days 1, 3, 5, 7 and 9, on a 0.05° grid (TMA's national grid:
-28.3–41.5° E, 12.8° S–0.1° N; the forecasts and both truths share it exactly).
+Four forecast models, on a 0.05° grid (TMA's national grid: 28.3–41.5° E, 12.8° S–0.1° N;
+every forecast and both truths share it exactly).
 
 | variable | truth | years |
 |---|---|---|
@@ -14,11 +14,15 @@ dashboard, step by step, **with conda only** — no Docker.
 | **Daily maximum temperature** (°C) | `chirts` — CHIRTS-ERA5 | 2016–2025 |
 | **Daily minimum temperature** (°C) | `chirts` — CHIRTS-ERA5 | 2016–2025 |
 
-| forecasts | years | lead days |
-|---|---|---|
-| `graphcast` | 2016–2025 | 1, 3, 5, 7, 9 |
+| model | rain, Tmax | Tmin | years | lead days | forecasts a year |
+|---|---|---|---|---|---|
+| `graphcast` — GraphCast | ✓ | ✓ | 2016–2025 | rain, Tmax: 1–9 · Tmin: 1, 3, 5, 7, 9 | every day |
+| `ifs` — IFS | ✓ | ✓ | 2018–2025, **no 2023, 2024** | as GraphCast; 2025: odd days only | every day |
+| `aifs_single` — AIFS, deterministic | ✓ | — | 2016–2025, **no 2019, 2024** | 1–9 | 91 (~8 a month) |
+| `aifs_ens` — AIFS, ensemble mean | ✓ | — | 2016–2023 | 1–9 | 91 (~8 a month) |
 
-There is **no IFS** for Tanzania: every score, calibrated or not, is GraphCast's.
+The two AIFS are separate forecasts and stay separate on every chart. **2022 is the
+year every model has**: compare models there.
 
 All of it comes from one place, TMA's folder in the africlimate verification bucket:
 `gs://africlimate-verification/TMA-local-engine`.
@@ -92,16 +96,17 @@ or sign in as yourself, once: `gcloud auth login`.
 First a dry run (it lists what it would fetch, and downloads nothing), then for real:
 
 ```bash
-./scripts/fetch_country.sh
-./scripts/fetch_country.sh --apply
+./scripts/fetch_country.sh --with-aifs
+./scripts/fetch_country.sh --with-aifs --apply
 ```
 
-181 files, about **11 GB** (forecasts ~9.4 GB, observations ~1.3 GB, the elevation map
-0.9 MB): check the disk has room first (`df -h .`). Re-running is safe and resumes an
-interrupted download. It writes to `data/tanzania/`:
+`--with-aifs` adds the two AIFS models; without it you get GraphCast and IFS only. All
+four come to about **28 GB** (GraphCast 14.5, IFS 8.3, AIFS-ENS 2.2, AIFS-SINGLE 1.8,
+observations 1.4, the elevation map 0.9 MB): check the disk has room first (`df -h .`).
+Re-running is safe and resumes an interrupted download. It writes to `data/tanzania/`:
 
 ```
-data/tanzania/forecast/gridded/{precipitation,temperature_max,temperature_min}/{year}/graphcast/{24,72,120,168,216}h.nc
+data/tanzania/forecast/gridded/{precipitation,temperature_max,temperature_min}/{year}/{model}/{lead}h.nc
 data/tanzania/truth/chirps/gridded/precipitation/{year}.nc
 data/tanzania/truth/chirts/gridded/{temperature_max,temperature_min}/{year}.nc
 data/tanzania/assets/dem.nc
@@ -116,15 +121,17 @@ No access to the bucket? Fetch from a copy of the folder (a USB drive, a shared 
 ./scripts/run_pipeline.sh                                  # quick: rainfall, 2022, lead days 1 and 3
 ./scripts/run_pipeline.sh --variable temperature_max       # Tmax against CHIRTS, same slice
 ./scripts/run_pipeline.sh --variable temperature_min       # Tmin against CHIRTS
-./scripts/run_pipeline.sh --full                           # everything: 3 variables, 2022 and 2024, days 1–7
+./scripts/run_pipeline.sh --full                           # everything: 3 variables, 2022 and 2024, days 1, 3, 5, 7
 ./scripts/run_pipeline.sh --full --leads 1,3,5,7,9         # ... and day 9, which Tanzania also has
 ```
 
 Each run does three stages — raw skill, IDR calibration, calibrated skill — and every
 truth on disk is used: CHIRPS for rainfall, CHIRTS for the temperatures. `--year 2025`
 tests one more year with the same training. Training follows one rule for every country:
-the years 2016–2021; the pipeline runs the models it finds on disk, so here GraphCast
-only. Tanzania is a big
+the years 2016–2021, each model on the ones it has. The pipeline runs every model it finds
+on disk (all four for rain and Tmax, GraphCast and IFS for Tmin), and a year or lead a
+model lacks is skipped with a note, not an error — in 2024 only GraphCast is scored.
+Tanzania is a big
 grid (68,112 cells, 30,817 in Tanzania), so `--full` takes a while: start it, then
 read the dashboard when it ends.
 
@@ -179,8 +186,14 @@ no extra runs.
 
 Read once before quoting a number.
 
-- **One model.** Only GraphCast is in TMA's folder, so there is no IFS to compare with,
-  unlike Kenya or Rwanda.
+- **The models do not share an evaluation set.** In 2022 all four are scored; in 2024
+  only GraphCast; in 2025 GraphCast, IFS (lead days 1, 3, 5, 7, 9) and AIFS-SINGLE.
+  Compare models on the same year.
+- **AIFS rests on ~8 forecasts a month** (91 a year, every month represented), a quarter
+  of a daily model's samples, so its scores are noisier — and its calibration trains on
+  fewer days: 6 × 91 for AIFS-ENS, 5 × 91 for AIFS-SINGLE (no 2019). IFS trains on
+  2018–2021 only.
+- **No AIFS for Tmin** in TMA's folder.
 - **The elevation map is ETOPO1 bedrock** at 1 arc-minute (the same source as Kenya's),
   interpolated to the 0.05° grid. Kilimanjaro's summit cells read ~5,100 m; the top band
   starts at 1,500 m and holds the Southern Highlands, Kilimanjaro, Meru and the Usambaras.
@@ -197,6 +210,9 @@ Read once before quoting a number.
 - **CHIRTS-ERA5 nights run warm.** In 2020 the mean Tmin is 26.6 °C at Dar es Salaam and
   15.1 °C at Njombe. Thresholds are set on this data, not on station climatology: a
   "26 °C night" here is the warmest ~5 % of CHIRTS-ERA5 cell-days.
-- **CHIRPS's rain day is 00–00 UTC**, six hours earlier than the forecasts' 06–06 UTC day.
+- **Every daily window here is 00–00 UTC**: CHIRPS, and each model's rain and
+  temperature (TMA's harmonised files say so in their `time_convention`). The dashboard's
+  generic note that AIFS rain is offset 6 h from a 06–06 UTC truth day does not apply
+  to Tanzania.
 - **The test years must come after 2021** (2022, 2024, 2025); CHIRPS and CHIRTS run to
   2025.
