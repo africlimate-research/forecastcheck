@@ -144,3 +144,44 @@ label  = "JJA (Jun–Aug)"         # long dry season (Icyi)
 [Rwanda.seasons.son]
 months = [9, 10, 11]
 label  = "SON (Sep–Nov)"         # short rains (Umuhindo)
+
+
+# ═════════════════════════════════════════════════════════════════════════ Tanzania
+# Three variables, from TMA's folder (GraphCast, IFS, AIFS single and ensemble): rainfall
+# (mm/day) against CHIRPS, Tmax and Tmin (degC) against CHIRTS-ERA5. Rungs checked on 2020 inside Tanzania (30,817 cells):
+#   rain  1 mm on 26 % of cell-days, 60 mm on 0.3 % — Kenya's ladder, so the two compare
+#   Tmax  30 degC on 40 %, 35 degC on 0.6 % (36 degC: 0.09 %, too rare for a district)
+#   Tmin  warm nights: 20 degC on 48 %, 26 degC on ~5 % (CHIRTS-ERA5 nights run warm)
+[Tanzania.thresholds]
+precipitation   = [1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60]
+temperature_max = [30, 31, 32, 33, 34, 35]
+temperature_min = [20, 22, 24, 26]
+
+
+# Elevation strata, in metres, half-open [low, high). Use [low, "inf"] for the top band.
+# "all" (every land cell) is added automatically — do not list it.
+# Measured on TMA's dem.nc (ETOPO1 bedrock, the same cut as Kenya's) at the 0.05° grid:
+# the bands hold 18 / 23 / 48 / 11 % of Tanzania's 30,808 land cells.
+[Tanzania.altitude_bands]
+"0-500"     = [0, 500]           # coast, Rufiji and Kilombero valleys
+"500-1000"  = [500, 1000]        # eastern and southern lowlands
+"1000-1500" = [1000, 1500]       # central plateau, Lake Victoria basin
+">1500"     = [1500, "inf"]      # Southern Highlands, Kilimanjaro, Meru, Usambara
+
+
+# Seasons the curves are pooled over. "yearly" is always offered; do not define it.
+# TMA's seasons: the north and east are bimodal (Vuli and Masika), the centre, west and
+# south unimodal (Msimu); a district reads the windows of its own regime. ndjfma is
+# cross-year: Nov–Dec and Jan–Apr of the SAME verification year.
+[Tanzania.seasons.ond]
+months = [10, 11, 12]
+label  = "OND (Oct–Dec)"         # short rains (Vuli), bimodal areas
+[Tanzania.seasons.ndjfma]
+months = [11, 12, 1, 2, 3, 4]
+label  = "NDJFMA (Nov–Apr)"      # the one rainy season (Msimu), unimodal areas
+[Tanzania.seasons.mam]
+months = [3, 4, 5]
+label  = "MAM (Mar–May)"         # long rains (Masika), bimodal areas
+[Tanzania.seasons.jjas]
+months = [6, 7, 8, 9]
+label  = "JJAS (Jun–Sep)"        # cool dry season, everywhere

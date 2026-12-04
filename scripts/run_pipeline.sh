@@ -47,13 +47,17 @@ done
 resolved=$(python -c "from verification import config
 config.apply_deployment_defaults()
 print(config.domain())
-print(config.data_root() / config.domain())")
+print(config.data_root() / config.domain())
+print(config.deployment_defaults().get('data_source', ''))")
 country=$(sed -n 1p <<< "$resolved")
 data=$(sed -n 2p <<< "$resolved")
+data_source=$(sed -n 3p <<< "$resolved")
 
 die() { echo "!! $*" >&2; exit 2; }
 
-# Each country's study: the variables it verifies, and what the quick slice keeps.
+# Each country's study: the variables it verifies (--full runs them all), what the quick
+# slice keeps, and optional variables that run only when asked for with --variable.
+optional_variables=""
 case "$country" in
   senegal|sierra_leone)
     all_variables="temperature_max temperature_min"
@@ -61,6 +65,12 @@ case "$country" in
   kenya|rwanda)
     all_variables="precipitation"
     quick_variables="precipitation"; quick_product="" ;;   # every truth: they are small
+  tanzania)
+    # Rainfall against CHIRPS and Tmax against CHIRTS, in the quick slice and in --full.
+    # Tmin (CHIRTS) is not a default: it runs only with --variable temperature_min.
+    all_variables="precipitation temperature_max"
+    optional_variables="temperature_min"
+    quick_variables="precipitation temperature_max"; quick_product="" ;;   # each its own truth
   africa) die "no country selected: write one to .deployment first, e.g. echo senegal > .deployment" ;;
   *)      die "no pipeline is written for '$country' yet: run the steps from its page in docs/countries/" ;;
 esac
@@ -73,9 +83,9 @@ else
   VARIABLES="${VARIABLE:-$quick_variables}"; PRODUCT_FILTER="${PRODUCT:-$quick_product}"
 fi
 for v in $VARIABLES; do
-  case " $all_variables " in
+  case " $all_variables $optional_variables " in
     *" $v "*) ;;
-    *) die "'$v' is not studied for $country (its variables: $all_variables)" ;;
+    *) die "'$v' is not studied for $country (its variables: $all_variables${optional_variables:+, and on request: $optional_variables})" ;;
   esac
 done
 years=(${YEARS//,/ })
@@ -97,6 +107,31 @@ truths() {
   return 0
 }
 
+# The models with forecasts on disk for one shape and variable, in a fixed order:
+# GraphCast, IFS, AIFS (single and ensemble, from fetch_country.sh --with-aifs), then FGN
+# (--with-fgn). Each model is scored on the years it has; a year or lead it lacks is
+# skipped with a note, not fatal. Countries differ: Tanzania has every model for rainfall
+# and Tmax, but only GraphCast and IFS for Tmin.
+models_on_disk() {   # models_on_disk <shape> <variable>
+  local m
+  for m in graphcast ifs aifs_single aifs_ens fgn; do
+    compgen -G "$data/forecast/$1/$2/*/$m" >/dev/null && echo "$m"
+  done
+  return 0
+}
+
+# Of those, the models with at least one training year on disk: only they can be
+# calibrated. FGN's archive starts in 2022, so it is scored raw and never calibrated.
+trainable() {   # trainable <shape> <variable> <model...>
+  local shape=$1 variable=$2 m y; shift 2
+  for m in "$@"; do
+    for y in ${TRAIN_YEARS//,/ }; do
+      if [ -d "$data/forecast/$shape/$variable/$y/$m" ]; then echo "$m"; break; fi
+    done
+  done
+  return 0
+}
+
 # Every requested test year must have this truth; say which years it does have if not.
 check_years() {   # check_years <product> <shape> <variable>
   local y have
@@ -107,6 +142,27 @@ check_years() {   # check_years <product> <shape> <variable>
     fi
   done
 }
+
+# The elevation file gives the altitude bands. fetch_country.sh copies it last, so an
+# interrupted fetch, or a pen drive copied without assets/, leaves it out: fetch it here
+# from the country's bucket. Optional: without it the run goes on, with no altitude bands.
+if [ ! -f "$data/assets/dem.nc" ]; then
+  if [[ "$data_source" == gs://* ]] && command -v gcloud >/dev/null; then
+    if [ -n "${GOOGLE_APPLICATION_CREDENTIALS:-}" ]; then
+      export CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE="${CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE:-$GOOGLE_APPLICATION_CREDENTIALS}"
+    fi
+    echo "── elevation: no $data/assets/dem.nc, fetching it from $data_source"
+    mkdir -p "$data/assets"
+    if gcloud storage cp --quiet "$data_source/assets/dem.nc" "$data/assets/dem.nc.part" >/dev/null 2>&1; then
+      mv "$data/assets/dem.nc.part" "$data/assets/dem.nc"
+    else
+      rm -f "$data/assets/dem.nc.part"
+      echo "   note: could not fetch it (no access, or none in the bucket): no altitude bands"
+    fi
+  else
+    echo "   note: no $data/assets/dem.nc and no bucket to fetch it from: no altitude bands"
+  fi
+fi
 
 echo "country: $country | test years: ${years[*]} | lead days: $lead_days | variables: $VARIABLES"
 echo "training: 2016-$LAST_TRAIN_YEAR, each model on the years it has (IFS: from 2018)"
@@ -119,7 +175,15 @@ for shape in gridded station; do
     for variable in $VARIABLES; do
       [ -d "$data/truth/$product/$shape/$variable" ] || continue
       check_years "$product" "$shape" "$variable"
-      echo "── $shape, $variable, against $product"
+      models=($(models_on_disk "$shape" "$variable"))
+      [ "${#models[@]}" -gt 0 ] || die "no forecasts for $variable ($shape) under $data/forecast (fetch them first)"
+      calibrated=($(trainable "$shape" "$variable" "${models[@]}"))
+      echo "── $shape, $variable, against $product (models: ${models[*]})"
+      for m in "${models[@]}"; do
+        case " ${calibrated[*]-} " in *" $m "*) ;;
+          *) echo "   note: $m has no training year ($TRAIN_YEARS) on disk: raw scores only, no calibration" ;;
+        esac
+      done
       if [ "$shape" = gridded ]; then
         station_flag=(); raw_metrics=(mae bias pearsonr spearmanr)
       else
@@ -128,10 +192,10 @@ for shape in gridded station; do
       fi
 
       python -m verification.run ${station_flag[@]+"${station_flag[@]}"} \
-          --model graphcast ifs --variable "$variable" --metric "${raw_metrics[@]}" \
+          --model "${models[@]}" --variable "$variable" --metric "${raw_metrics[@]}" \
           --lead-day $lead_days --year "${years[@]}" --product "$product"
 
-      for model in graphcast ifs; do
+      for model in ${calibrated[@]+"${calibrated[@]}"}; do
         for y in "${years[@]}"; do
           if [ "$shape" = gridded ]; then
             python -m calibration.run --variable "$variable" --model "$model" \
@@ -143,10 +207,12 @@ for shape in gridded station; do
         done
       done
 
-      python -m verification.run ${station_flag[@]+"${station_flag[@]}"} \
-          --model graphcast-idr ifs-idr --variable "$variable" \
-          --metric crps roc reliability cost_loss \
-          --lead-day $lead_days --year "${years[@]}" --product "$product"
+      if [ "${#calibrated[@]}" -gt 0 ]; then
+        python -m verification.run ${station_flag[@]+"${station_flag[@]}"} \
+            --model "${calibrated[@]/%/-idr}" --variable "$variable" \
+            --metric crps roc reliability cost_loss \
+            --lead-day $lead_days --year "${years[@]}" --product "$product"
+      fi
       ran=$((ran + 1))
     done
   done

@@ -1,0 +1,22 @@
+# Tanzania administrative regions, read by verification/admin.py.
+#
+# Source: OCHA COD-AB for Tanzania, tza_admbnda_adm2_20181019 (Tanzania National Bureau
+# of Statistics / UN OCHA ROSA, CC BY-IGO, via HDX) — the 170 districts (ADM2), each
+# carrying its region (ADM1_EN) in the same file. The 31 regions, mainland and Zanzibar,
+# are built as unions of their districts, so a region can never disagree with the
+# districts inside it. Geometry simplified with shared edges kept (0.005°, a tenth of a
+# CHIRPS cell). geoBoundaries' TZA ADM1 was not used: several of its region names sit on
+# the wrong polygons (its "Dodoma" lies over Geita).
+#
+# A copy at data/tanzania/assets/regions/regions.toml, if present, overrides this one.
+#
+# Region ids (`geita.chato`) are written into the by-region store, so editing this
+# file orphans existing pooled curves — rerun verification.run afterwards.
+
+# Display noun per admin level, top first; used to qualify a name found at two levels.
+level_names   = ["region", "district"]
+
+shapefile     = "TZA_Districts.shp"     # relative to this directory
+name_field    = "admin2Name"            # attribute holding the district name
+parent_fields = ["admin1Name"]          # parent levels, coarsest first (the region)
+pool_level    = 2                       # the level the pipeline pools curves at

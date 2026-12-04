@@ -375,7 +375,8 @@ def test_g1_model_registry_and_paths():
     gc = output_path("roc", 120, "out", model="graphcast")
     ifs = output_path("roc", 120, "out", model="ifs")
     assert "/graphcast/" in str(gc) and "/ifs/" in str(ifs)
-    assert set(MODELS) >= {"graphcast", "ifs"}
+    assert set(MODELS) >= {"graphcast", "ifs", "aifs_single", "aifs_ens", "fgn"}
+    assert model_fc_root("fgn").name == "fgn"
 
 
 def test_j1_all_band_is_union_of_land_bands():
