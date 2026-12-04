@@ -97,14 +97,16 @@ if [ -n "$FROM" ]; then
     exit 1; }
   SOURCE=$(cd "$FROM" && pwd)
   ls_dirs() { find "$SOURCE/$1" -mindepth 1 -maxdepth 1 -type d -exec basename {} \; | sort; }
-  ls_files() { find "$1" -type f -name '*.nc'; }
+  # A pen drive written by a Mac carries a hidden "._" twin of every file (._2020.nc):
+  # metadata, not data. They are never counted or copied.
+  ls_files() { find "$1" -type f -name '*.nc' ! -name '._*'; }
   # rsync filter: every year folder, but only the chosen model folders inside it.
   sync_forecasts() {
-    local rules=(--include='/*/')
+    local rules=(--exclude='._*' --include='/*/')
     local m; for m in ${MODELS//|/ }; do rules+=(--include="/*/$m/***"); done
     rsync -a ${DRY:+--dry-run} --out-format='  %n' "${rules[@]}" --exclude='*' "$1/" "$2/"
   }
-  sync_tree() { rsync -a ${DRY:+--dry-run} --out-format='  %n' "$1/" "$2/"; }
+  sync_tree() { rsync -a ${DRY:+--dry-run} --out-format='  %n' --exclude='._*' "$1/" "$2/"; }
   has_file() { [ -f "$1" ]; }
   copy_file() { if [ -n "$DRY" ]; then echo "  would copy $1"; else mkdir -p "$(dirname "$2")"; cp "$1" "$2"; fi; }
 else

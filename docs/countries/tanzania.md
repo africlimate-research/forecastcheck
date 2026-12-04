@@ -95,6 +95,8 @@ export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json
 
 or sign in as yourself, once: `gcloud auth login`.
 
+Getting the data from a pen drive instead (step 7b)? Skip this step.
+
 ### 7. Fetch the data
 
 First a dry run (it lists what it would fetch, and downloads nothing), then for real:
@@ -116,8 +118,64 @@ data/tanzania/truth/chirts/gridded/{temperature_max,temperature_min}/{year}.nc
 data/tanzania/assets/dem.nc
 ```
 
-No access to the bucket? Fetch from a copy of the folder (a USB drive, a shared disk):
-`./scripts/fetch_country.sh --from /path/to/TMA-local-engine --apply`.
+### 7b. Or: copy the data from someone's pen drive
+
+No bucket access, or a slow connection? Someone who has the data can hand it over on a
+pen drive (or an external disk, or a shared folder), and step 7 then reads from it
+instead of the bucket. Everything else on this page stays the same.
+
+**On your machine:**
+
+1. Plug in the pen drive and find its path:
+
+   ```bash
+   ls /Volumes                 # macOS: the drive is /Volumes/<NAME>
+   ls /media/$USER             # Linux: the drive is /media/$USER/<NAME>
+   ```
+
+2. Check the folder on it is TMA's copy: it must hold `raw/` and `target/` (and
+   `assets/`):
+
+   ```bash
+   ls /Volumes/<NAME>/TMA-local-engine        # → assets  raw  target
+   ```
+
+3. Dry run first (it lists what it would copy), then copy, with the same model options as
+   step 7:
+
+   ```bash
+   ./scripts/fetch_country.sh --from /Volumes/<NAME>/TMA-local-engine --with-aifs --with-fgn
+   ./scripts/fetch_country.sh --from /Volumes/<NAME>/TMA-local-engine --with-aifs --with-fgn --apply
+   ```
+
+   It copies into `data/tanzania/` exactly as from the bucket (same folders, same
+   renames), counts what arrived against what the drive holds, and ends with
+   `done — data is in …`, or says what is missing. An interrupted copy resumes when you
+   re-run the same command. The pen drive is only read, never changed. If the drive was
+   last written by a Mac, its hidden `._` files are skipped.
+
+4. Check, then eject the drive (Finder or your file manager, or the command):
+
+   ```bash
+   du -sh data/tanzania                       # ~31 GB with every model
+   diskutil eject /Volumes/<NAME>             # macOS
+   udisksctl unmount -b /dev/<device>         # Linux (or eject it in the file manager)
+   ```
+
+Fetching from a pen drive needs no `gcloud` login. The conda environment (step 3) still
+needs the internet once, to download its packages.
+
+**Preparing the pen drive** (for the person who has bucket access): a drive of 64 GB,
+formatted exFAT so both Mac and Linux read it. Then copy TMA's whole folder onto it — it
+resumes if interrupted:
+
+```bash
+gcloud storage rsync -r gs://africlimate-verification/TMA-local-engine \
+    /Volumes/<NAME>/TMA-local-engine
+```
+
+The same `--from` also adds TMA's own data (rain gauges, a gauge-corrected grid) kept on a
+local disk: see the README, "Using your own national data".
 
 ### 8. Run the pipeline
 
