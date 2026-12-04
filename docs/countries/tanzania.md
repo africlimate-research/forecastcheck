@@ -12,7 +12,10 @@ every forecast and both truths share it exactly).
 |---|---|---|
 | **Precipitation** (mm/day) | `chirps` — CHIRPS v2.0, 0.05° | 2016–2025 |
 | **Daily maximum temperature** (°C) | `chirts` — CHIRTS-ERA5 | 2016–2025 |
-| **Daily minimum temperature** (°C) | `chirts` — CHIRTS-ERA5 | 2016–2025 |
+| Daily minimum temperature (°C) — *on request only* | `chirts` — CHIRTS-ERA5 | 2016–2025 |
+
+Rain and Tmax are the default study. Tmin is not run by default (not even by `--full`):
+ask for it with `--variable temperature_min`.
 
 | model | rain, Tmax | Tmin | years | lead days | forecasts a year |
 |---|---|---|---|---|---|
@@ -182,13 +185,13 @@ local disk: see the README, "Using your own national data".
 ```bash
 ./scripts/run_pipeline.sh                                  # quick: rainfall, 2022, lead days 1 and 3
 ./scripts/run_pipeline.sh --variable temperature_max       # Tmax against CHIRTS, same slice
-./scripts/run_pipeline.sh --variable temperature_min       # Tmin against CHIRTS
-./scripts/run_pipeline.sh --full                           # everything: 3 variables, 2022 and 2024, days 1, 3, 5, 7
+./scripts/run_pipeline.sh --full                           # rain and Tmax, 2022 and 2024, days 1, 3, 5, 7
 ./scripts/run_pipeline.sh --full --leads 1,3,5,7,9         # ... and day 9, which Tanzania also has
+./scripts/run_pipeline.sh --full --variable temperature_min --leads 1,3,5,7,9   # Tmin, only if you want it
 ```
 
 Each run does three stages — raw skill, IDR calibration, calibrated skill — and every
-truth on disk is used: CHIRPS for rainfall, CHIRTS for the temperatures. `--year 2025`
+truth on disk is used: CHIRPS for rainfall, CHIRTS for Tmax (and Tmin when asked for). `--year 2025`
 tests one more year with the same training. Training follows one rule for every country:
 the years 2016–2021, each model on the ones it has. The pipeline runs every model it finds
 on disk (all five for rain and Tmax, GraphCast and IFS for Tmin), and a year or lead a

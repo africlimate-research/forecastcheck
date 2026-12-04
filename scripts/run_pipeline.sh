@@ -53,7 +53,9 @@ data=$(sed -n 2p <<< "$resolved")
 
 die() { echo "!! $*" >&2; exit 2; }
 
-# Each country's study: the variables it verifies, and what the quick slice keeps.
+# Each country's study: the variables it verifies (--full runs them all), what the quick
+# slice keeps, and optional variables that run only when asked for with --variable.
+optional_variables=""
 case "$country" in
   senegal|sierra_leone)
     all_variables="temperature_max temperature_min"
@@ -62,9 +64,10 @@ case "$country" in
     all_variables="precipitation"
     quick_variables="precipitation"; quick_product="" ;;   # every truth: they are small
   tanzania)
-    # Rainfall against CHIRPS, Tmax and Tmin against CHIRTS. The quick slice is rainfall;
-    # --full (or --variable temperature_max / temperature_min) adds the temperatures.
-    all_variables="precipitation temperature_max temperature_min"
+    # Rainfall against CHIRPS and Tmax against CHIRTS. The quick slice is rainfall; --full
+    # adds Tmax. Tmin (CHIRTS) is not a default: it runs only with --variable temperature_min.
+    all_variables="precipitation temperature_max"
+    optional_variables="temperature_min"
     quick_variables="precipitation"; quick_product="" ;;
   africa) die "no country selected: write one to .deployment first, e.g. echo senegal > .deployment" ;;
   *)      die "no pipeline is written for '$country' yet: run the steps from its page in docs/countries/" ;;
@@ -78,9 +81,9 @@ else
   VARIABLES="${VARIABLE:-$quick_variables}"; PRODUCT_FILTER="${PRODUCT:-$quick_product}"
 fi
 for v in $VARIABLES; do
-  case " $all_variables " in
+  case " $all_variables $optional_variables " in
     *" $v "*) ;;
-    *) die "'$v' is not studied for $country (its variables: $all_variables)" ;;
+    *) die "'$v' is not studied for $country (its variables: $all_variables${optional_variables:+, and on request: $optional_variables})" ;;
   esac
 done
 years=(${YEARS//,/ })
