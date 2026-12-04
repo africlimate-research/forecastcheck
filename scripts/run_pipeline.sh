@@ -47,9 +47,11 @@ done
 resolved=$(python -c "from verification import config
 config.apply_deployment_defaults()
 print(config.domain())
-print(config.data_root() / config.domain())")
+print(config.data_root() / config.domain())
+print(config.deployment_defaults().get('data_source', ''))")
 country=$(sed -n 1p <<< "$resolved")
 data=$(sed -n 2p <<< "$resolved")
+data_source=$(sed -n 3p <<< "$resolved")
 
 die() { echo "!! $*" >&2; exit 2; }
 
@@ -140,6 +142,27 @@ check_years() {   # check_years <product> <shape> <variable>
     fi
   done
 }
+
+# The elevation file gives the altitude bands. fetch_country.sh copies it last, so an
+# interrupted fetch, or a pen drive copied without assets/, leaves it out: fetch it here
+# from the country's bucket. Optional: without it the run goes on, with no altitude bands.
+if [ ! -f "$data/assets/dem.nc" ]; then
+  if [[ "$data_source" == gs://* ]] && command -v gcloud >/dev/null; then
+    if [ -n "${GOOGLE_APPLICATION_CREDENTIALS:-}" ]; then
+      export CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE="${CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE:-$GOOGLE_APPLICATION_CREDENTIALS}"
+    fi
+    echo "── elevation: no $data/assets/dem.nc, fetching it from $data_source"
+    mkdir -p "$data/assets"
+    if gcloud storage cp --quiet "$data_source/assets/dem.nc" "$data/assets/dem.nc.part" >/dev/null 2>&1; then
+      mv "$data/assets/dem.nc.part" "$data/assets/dem.nc"
+    else
+      rm -f "$data/assets/dem.nc.part"
+      echo "   note: could not fetch it (no access, or none in the bucket): no altitude bands"
+    fi
+  else
+    echo "   note: no $data/assets/dem.nc and no bucket to fetch it from: no altitude bands"
+  fi
+fi
 
 echo "country: $country | test years: ${years[*]} | lead days: $lead_days | variables: $VARIABLES"
 echo "training: 2016-$LAST_TRAIN_YEAR, each model on the years it has (IFS: from 2018)"

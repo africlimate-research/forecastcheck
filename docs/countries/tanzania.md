@@ -121,6 +121,10 @@ data/tanzania/truth/chirts/gridded/{temperature_max,temperature_min}/{year}.nc
 data/tanzania/assets/dem.nc
 ```
 
+`dem.nc` (elevation, for the altitude bands) is copied last. If it is missing (the fetch
+was interrupted, or a pen drive held no `assets/` folder), step 8 fetches it from the
+bucket on its own; without bucket access the run goes on, with no altitude bands.
+
 ### 7b. Or: copy the data from someone's pen drive
 
 No bucket access, or a slow connection? Someone who has the data can hand it over on a
