@@ -5,7 +5,7 @@ dashboard, step by step, **with conda only** — no Docker.
 
 ## What is verified against what
 
-Four forecast models, on a 0.05° grid (TMA's national grid: 28.3–41.5° E, 12.8° S–0.1° N;
+Five forecast models, on a 0.05° grid (TMA's national grid: 28.3–41.5° E, 12.8° S–0.1° N;
 every forecast and both truths share it exactly).
 
 | variable | truth | years |
@@ -17,12 +17,16 @@ every forecast and both truths share it exactly).
 | model | rain, Tmax | Tmin | years | lead days | forecasts a year |
 |---|---|---|---|---|---|
 | `graphcast` — GraphCast | ✓ | ✓ | 2016–2025 | rain, Tmax: 1–9 · Tmin: 1, 3, 5, 7, 9 | every day |
-| `ifs` — IFS | ✓ | ✓ | 2018–2025, **no 2023, 2024** | as GraphCast; 2025: odd days only | every day |
-| `aifs_single` — AIFS, deterministic | ✓ | — | 2016–2025, **no 2019, 2024** | 1–9 | 91 (~8 a month) |
+| `ifs` — IFS | ✓ | ✓ | 2018–2025, **no 2023** | as GraphCast; 2024: odd days only | every day |
+| `aifs_single` — AIFS, deterministic | ✓ | — | 2016–2025 | 1–9 | 91 (~8 a month) |
 | `aifs_ens` — AIFS, ensemble mean | ✓ | — | 2016–2023 | 1–9 | 91 (~8 a month) |
+| `fgn` — FGN | ✓ | — | **2024–2025 only** | 1–9 | every day |
 
-The two AIFS are separate forecasts and stay separate on every chart. **2022 is the
-year every model has**: compare models there.
+(Coverage as of 4 December 2026; TMA's folder is still filling, and the pipeline uses
+whatever is there.) The two AIFS are separate forecasts and stay separate on every chart.
+Each test year has four models: **2022** GraphCast, IFS and both AIFS; **2024** and
+**2025** GraphCast, IFS, AIFS-SINGLE and FGN. FGN starts in 2024, so it has no training
+years: it gets raw scores (MAE, bias, correlation) only, never calibrated ones.
 
 All of it comes from one place, TMA's folder in the africlimate verification bucket:
 `gs://africlimate-verification/TMA-local-engine`.
@@ -96,13 +100,13 @@ or sign in as yourself, once: `gcloud auth login`.
 First a dry run (it lists what it would fetch, and downloads nothing), then for real:
 
 ```bash
-./scripts/fetch_country.sh --with-aifs
-./scripts/fetch_country.sh --with-aifs --apply
+./scripts/fetch_country.sh --with-aifs --with-fgn
+./scripts/fetch_country.sh --with-aifs --with-fgn --apply
 ```
 
-`--with-aifs` adds the two AIFS models; without it you get GraphCast and IFS only. All
-four come to about **28 GB** (GraphCast 14.5, IFS 8.3, AIFS-ENS 2.2, AIFS-SINGLE 1.8,
-observations 1.4, the elevation map 0.9 MB): check the disk has room first (`df -h .`).
+`--with-aifs` adds the two AIFS models and `--with-fgn` adds FGN; without them you get
+GraphCast and IFS only. All five come to about **31 GB** (GraphCast 14.5, IFS 8.3, FGN
+2.4, AIFS-ENS 2.2, AIFS-SINGLE 1.8, observations 1.4, the elevation map 0.9 MB): check the disk has room first (`df -h .`).
 Re-running is safe and resumes an interrupted download. It writes to `data/tanzania/`:
 
 ```
@@ -129,8 +133,10 @@ Each run does three stages — raw skill, IDR calibration, calibrated skill — 
 truth on disk is used: CHIRPS for rainfall, CHIRTS for the temperatures. `--year 2025`
 tests one more year with the same training. Training follows one rule for every country:
 the years 2016–2021, each model on the ones it has. The pipeline runs every model it finds
-on disk (all four for rain and Tmax, GraphCast and IFS for Tmin), and a year or lead a
-model lacks is skipped with a note, not an error — in 2024 only GraphCast is scored.
+on disk (all five for rain and Tmax, GraphCast and IFS for Tmin), and a year or lead a
+model lacks is skipped with a note, not an error. A model with no training year on disk
+(FGN) is scored raw and not calibrated; the run says so. To score FGN, include a year it
+has: `./scripts/run_pipeline.sh --full --year 2024,2025`.
 Tanzania is a big
 grid (68,112 cells, 30,817 in Tanzania), so `--full` takes a while: start it, then
 read the dashboard when it ends.
@@ -186,14 +192,15 @@ no extra runs.
 
 Read once before quoting a number.
 
-- **The models do not share an evaluation set.** In 2022 all four are scored; in 2024
-  only GraphCast; in 2025 GraphCast, IFS (lead days 1, 3, 5, 7, 9) and AIFS-SINGLE.
-  Compare models on the same year.
+- **The models do not share an evaluation set.** In 2022: GraphCast, IFS and both AIFS.
+  In 2024: GraphCast, IFS (lead days 1, 3, 5, 7, 9), AIFS-SINGLE and FGN. In 2025:
+  GraphCast, IFS, AIFS-SINGLE and FGN. Compare models on the same year.
+- **FGN is never calibrated** — two years, both after the training window — so it has
+  no CRPS, ROC, reliability or cost-loss curves; compare it on MAE, bias and correlation.
 - **AIFS rests on ~8 forecasts a month** (91 a year, every month represented), a quarter
   of a daily model's samples, so its scores are noisier — and its calibration trains on
-  fewer days: 6 × 91 for AIFS-ENS, 5 × 91 for AIFS-SINGLE (no 2019). IFS trains on
-  2018–2021 only.
-- **No AIFS for Tmin** in TMA's folder.
+  fewer days: 6 × 91 for each. IFS trains on 2018–2021 only.
+- **No AIFS or FGN for Tmin** in TMA's folder.
 - **The elevation map is ETOPO1 bedrock** at 1 arc-minute (the same source as Kenya's),
   interpolated to the 0.05° grid. Kilimanjaro's summit cells read ~5,100 m; the top band
   starts at 1,500 m and holds the Southern Highlands, Kilimanjaro, Meru and the Usambaras.

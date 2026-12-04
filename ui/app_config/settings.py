@@ -242,7 +242,7 @@ _FORECAST_LABELS: dict[str, str] = {
     # AIFS is two separate forecasts, never one: the deterministic run and the
     # 26-member ensemble mean. Labelled distinctly so a chart can never imply
     # they are the same model.
-    "aifs_single": "AIFS-SINGLE", "aifs_ens": "AIFS-ENS",
+    "aifs_single": "AIFS-SINGLE", "aifs_ens": "AIFS-ENS", "fgn": "FGN",
     "fuxi": "FUXI", "pangu": "Pangu",
     "chirps_gefs": "CHIRPS-GEFS", "ifs_ens": "IFS-ENS",
     "ifs_ens_dynamical": "IFS-ENS-Dynamical",

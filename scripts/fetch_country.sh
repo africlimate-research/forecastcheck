@@ -24,9 +24,9 @@
 #   raw/               -> forecast/
 #   CHIRTS             -> chirts            (path segments are lowercase)
 #
-# Models: GraphCast and IFS by default; --with-aifs adds AIFS (single and ensemble), and
-# run_pipeline.sh then runs every model it finds. Other folders in the bucket are not
-# fetched: ForecastCheck cannot read them.
+# Models: GraphCast and IFS by default; --with-aifs adds AIFS (single and ensemble),
+# --with-fgn adds FGN, and the two combine. run_pipeline.sh then runs every model it
+# finds. Other folders in the bucket are not fetched: ForecastCheck cannot read them.
 #
 # Access. A private bucket is read with Google Cloud credentials, referenced by PATH only:
 #   export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json   # e.g. on the DGX Spark
@@ -43,18 +43,20 @@
 # Usage:  ./scripts/fetch_country.sh                 # dry run: list what would be fetched
 #         ./scripts/fetch_country.sh --apply
 #         ./scripts/fetch_country.sh --apply --with-aifs
+#         ./scripts/fetch_country.sh --apply --with-aifs --with-fgn
 #         ./scripts/fetch_country.sh --from /path/to/SEN-local-engine --apply
 #         ./scripts/fetch_country.sh --from /media/$USER/USB/<folder> --apply   # your own data
 set -euo pipefail
 
-usage="usage: fetch_country.sh [--apply] [--with-aifs] [--from DIR]"
+usage="usage: fetch_country.sh [--apply] [--with-aifs] [--with-fgn] [--from DIR]"
 APPLY=0
 FROM=""
 MODELS="graphcast|ifs"
 while [ $# -gt 0 ]; do
   case "$1" in
     --apply)     APPLY=1 ;;
-    --with-aifs) MODELS="graphcast|ifs|aifs_single|aifs_ens" ;;
+    --with-aifs) MODELS="$MODELS|aifs_single|aifs_ens" ;;
+    --with-fgn)  MODELS="$MODELS|fgn" ;;
     --from)      FROM="${2:?--from needs a folder}"; shift ;;
     -h|--help)   echo "$usage"; exit 0 ;;
     *)           echo "$usage" >&2; exit 2 ;;

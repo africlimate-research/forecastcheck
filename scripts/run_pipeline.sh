@@ -103,14 +103,26 @@ truths() {
 }
 
 # The models with forecasts on disk for one shape and variable, in a fixed order:
-# GraphCast, IFS, then AIFS (single and ensemble), which fetch_country.sh --with-aifs
-# brings in. Each model is calibrated and scored on the years it has; a year or lead it
-# lacks is skipped with a note, not fatal. Countries differ: Tanzania has all four for
-# rainfall and Tmax, but only GraphCast and IFS for Tmin.
+# GraphCast, IFS, AIFS (single and ensemble, from fetch_country.sh --with-aifs), then FGN
+# (--with-fgn). Each model is scored on the years it has; a year or lead it lacks is
+# skipped with a note, not fatal. Countries differ: Tanzania has every model for rainfall
+# and Tmax, but only GraphCast and IFS for Tmin.
 models_on_disk() {   # models_on_disk <shape> <variable>
   local m
-  for m in graphcast ifs aifs_single aifs_ens; do
+  for m in graphcast ifs aifs_single aifs_ens fgn; do
     compgen -G "$data/forecast/$1/$2/*/$m" >/dev/null && echo "$m"
+  done
+  return 0
+}
+
+# Of those, the models with at least one training year on disk: only they can be
+# calibrated. FGN's archive starts in 2022, so it is scored raw and never calibrated.
+trainable() {   # trainable <shape> <variable> <model...>
+  local shape=$1 variable=$2 m y; shift 2
+  for m in "$@"; do
+    for y in ${TRAIN_YEARS//,/ }; do
+      if [ -d "$data/forecast/$shape/$variable/$y/$m" ]; then echo "$m"; break; fi
+    done
   done
   return 0
 }
@@ -139,7 +151,13 @@ for shape in gridded station; do
       check_years "$product" "$shape" "$variable"
       models=($(models_on_disk "$shape" "$variable"))
       [ "${#models[@]}" -gt 0 ] || die "no forecasts for $variable ($shape) under $data/forecast (fetch them first)"
+      calibrated=($(trainable "$shape" "$variable" "${models[@]}"))
       echo "── $shape, $variable, against $product (models: ${models[*]})"
+      for m in "${models[@]}"; do
+        case " ${calibrated[*]-} " in *" $m "*) ;;
+          *) echo "   note: $m has no training year ($TRAIN_YEARS) on disk: raw scores only, no calibration" ;;
+        esac
+      done
       if [ "$shape" = gridded ]; then
         station_flag=(); raw_metrics=(mae bias pearsonr spearmanr)
       else
@@ -151,7 +169,7 @@ for shape in gridded station; do
           --model "${models[@]}" --variable "$variable" --metric "${raw_metrics[@]}" \
           --lead-day $lead_days --year "${years[@]}" --product "$product"
 
-      for model in "${models[@]}"; do
+      for model in ${calibrated[@]+"${calibrated[@]}"}; do
         for y in "${years[@]}"; do
           if [ "$shape" = gridded ]; then
             python -m calibration.run --variable "$variable" --model "$model" \
@@ -163,10 +181,12 @@ for shape in gridded station; do
         done
       done
 
-      python -m verification.run ${station_flag[@]+"${station_flag[@]}"} \
-          --model "${models[@]/%/-idr}" --variable "$variable" \
-          --metric crps roc reliability cost_loss \
-          --lead-day $lead_days --year "${years[@]}" --product "$product"
+      if [ "${#calibrated[@]}" -gt 0 ]; then
+        python -m verification.run ${station_flag[@]+"${station_flag[@]}"} \
+            --model "${calibrated[@]/%/-idr}" --variable "$variable" \
+            --metric crps roc reliability cost_loss \
+            --lead-day $lead_days --year "${years[@]}" --product "$product"
+      fi
       ran=$((ran + 1))
     done
   done
