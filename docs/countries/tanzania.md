@@ -183,8 +183,8 @@ local disk: see the README, "Using your own national data".
 ### 8. Run the pipeline
 
 ```bash
-./scripts/run_pipeline.sh                                  # quick: rainfall, 2022, lead days 1 and 3
-./scripts/run_pipeline.sh --variable temperature_max       # Tmax against CHIRTS, same slice
+./scripts/run_pipeline.sh                                  # quick: rain and Tmax, 2022, lead days 1 and 3
+./scripts/run_pipeline.sh --variable precipitation         # one of them only (or temperature_max)
 ./scripts/run_pipeline.sh --full                           # rain and Tmax, 2022 and 2024, days 1, 3, 5, 7
 ./scripts/run_pipeline.sh --full --leads 1,3,5,7,9         # ... and day 9, which Tanzania also has
 ./scripts/run_pipeline.sh --full --variable temperature_min --leads 1,3,5,7,9   # Tmin, only if you want it

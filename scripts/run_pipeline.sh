@@ -64,11 +64,11 @@ case "$country" in
     all_variables="precipitation"
     quick_variables="precipitation"; quick_product="" ;;   # every truth: they are small
   tanzania)
-    # Rainfall against CHIRPS and Tmax against CHIRTS. The quick slice is rainfall; --full
-    # adds Tmax. Tmin (CHIRTS) is not a default: it runs only with --variable temperature_min.
+    # Rainfall against CHIRPS and Tmax against CHIRTS, in the quick slice and in --full.
+    # Tmin (CHIRTS) is not a default: it runs only with --variable temperature_min.
     all_variables="precipitation temperature_max"
     optional_variables="temperature_min"
-    quick_variables="precipitation"; quick_product="" ;;
+    quick_variables="precipitation temperature_max"; quick_product="" ;;   # each its own truth
   africa) die "no country selected: write one to .deployment first, e.g. echo senegal > .deployment" ;;
   *)      die "no pipeline is written for '$country' yet: run the steps from its page in docs/countries/" ;;
 esac
