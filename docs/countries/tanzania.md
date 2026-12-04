@@ -35,7 +35,7 @@ All of it comes from one place, TMA's folder in the africlimate verification buc
 
 ## Step by step (conda)
 
-Works on Linux (including the DGX Spark) and macOS. Run every command from the
+Works on Linux and macOS. Run every command from the
 repository folder.
 
 ### 1. Install conda (once per machine)
@@ -90,7 +90,7 @@ The bucket is private. Either point at a Google Cloud key **by its path** — ne
 the key into the repository:
 
 ```bash
-export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json   # e.g. on the DGX Spark
+export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json
 ```
 
 or sign in as yourself, once: `gcloud auth login`.
@@ -148,12 +148,6 @@ by hand.
 
 ```bash
 streamlit run ui/app.py          # http://localhost:8501
-```
-
-On the DGX Spark, forward the port from your laptop first, then open the same address:
-
-```bash
-ssh -L 8501:localhost:8501 <user>@<host>
 ```
 
 Stop it with `Ctrl+C`. Restart it after a pipeline run, so it finds the new files.
