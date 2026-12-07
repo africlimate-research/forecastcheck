@@ -12,7 +12,9 @@
 #     -> data/{country}/assets/dem.nc
 #
 # {shape} is `gridded` (a grid of cells) or `station` (a list of gauges); each is fetched
-# when the source has it.
+# when the source has it. Any other raw/ folder is a truth's own grid (raw/imerg/: rain
+# on IMERG's cells), and its forecasts go to forecast/gridded/ like the rest:
+#   {SOURCE}/raw/{grid}/{bucket_var}/... -> data/{country}/forecast/gridded/{variable}/...
 #
 # {SOURCE} is the country file's `data_source` (deployments/{name}.toml), or a local copy
 # of a country folder passed with --from (a USB drive, a shared disk). The source is only
@@ -211,6 +213,31 @@ for shape in gridded station; do
     done
   done
 done
+# A truth on cells of its own. The harmoniser publishes a country's rain for IMERG on
+# IMERG's 0.1 deg cells under raw/imerg/, beside raw/gridded/ (Tanzania's CHIRTS grid,
+# which then holds temperature only). Those forecasts are the gridded ones for their
+# variable, so they go where gridded forecasts live: forecast/gridded/{variable}. A
+# variable that raw/gridded/ also holds would mix two grids in one folder: it is
+# refused, and fixed in the source.
+gridded_vars=""
+listed gridded "$raw_shapes" && gridded_vars=$(ls_dirs raw/gridded)
+for grid in $raw_shapes; do
+  case "$grid" in gridded|station) continue ;; esac
+  for bucket_var in $(ls_dirs "raw/$grid"); do
+    var=$(local_var "$bucket_var")
+    if [ -z "$var" ]; then echo "  note: skipping unknown variable '$bucket_var'"; continue; fi
+    if listed "$bucket_var" "$gridded_vars"; then
+      echo "!! $var is in both raw/gridded/ and raw/$grid/: two grids for one folder" >&2
+      echo "   (forecast/gridded/$var). Keep one of them in the source." >&2
+      exit 1
+    fi
+    echo "── forecasts: $var (gridded, on the $grid grid)"
+    [ -n "$DRY" ] || mkdir -p "$DEST/forecast/gridded/$var"
+    sync_forecasts "$SOURCE/raw/$grid/$bucket_var" "$DEST/forecast/gridded/$var"
+    check_arrived "$SOURCE/raw/$grid/$bucket_var" "$DEST/forecast/gridded/$var" "$FORECAST_FILE"
+  done
+done
+
 [ "$synced" -gt 0 ] || { echo "!! nothing to fetch under $SOURCE/raw or $SOURCE/target" >&2; exit 1; }
 
 # Elevation, for the altitude bands. Optional: without it everything still runs and the

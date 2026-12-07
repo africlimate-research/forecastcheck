@@ -66,7 +66,7 @@ case "$country" in
     all_variables="precipitation"
     quick_variables="precipitation"; quick_product="" ;;   # every truth: they are small
   tanzania)
-    # Rainfall against CHIRPS and Tmax against CHIRTS, in the quick slice and in --full.
+    # Rainfall against IMERG and Tmax against CHIRTS, in the quick slice and in --full.
     # Tmin (CHIRTS) is not a default: it runs only with --variable temperature_min.
     all_variables="precipitation temperature_max"
     optional_variables="temperature_min"

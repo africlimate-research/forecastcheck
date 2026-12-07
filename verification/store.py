@@ -101,6 +101,9 @@ PRODUCTS: dict[str, TruthProduct] = {
     # CHC satellite-gauge rainfall (v2.0). No values over water, and its rain day runs
     # 00-00 UTC, six hours earlier than the forecasts' 06-06 UTC window.
     "chirps": TruthProduct(name="chirps", label="CHIRPS"),
+    # NASA GPM IMERG V07B daily rainfall, on its own 0.1 deg cells, day 00-00 UTC. Stored
+    # as the day's mean rate in mm/hr: readers convert by its units (obs_in_daily_units).
+    "imerg": TruthProduct(name="imerg", label="IMERG"),
 }
 
 #: Written when nothing configures a product and the disk does not decide it.
@@ -448,6 +451,36 @@ def truth_field(ds, variable: str) -> str:
     raise KeyError(
         f"truth file has no {want!r} and {len(names)} data variables {names}; "
         f"cannot tell which holds the observations for {variable!r}")
+
+
+#: Spellings of a daily total and of an hourly rate in a truth file's ``units``.
+_MM_PER_DAY = {"mm/day", "mm day-1", "mm d-1", "mm/d", "mm"}
+_MM_PER_HOUR = {"mm/hr", "mm/h", "mm hr-1", "mm h-1", "mm/hour"}
+
+
+def obs_in_daily_units(da, variable: str):
+    """A truth field in the variable's daily units: mm/day for rain, as stored for others.
+
+    Every reader of a rain truth assumes mm/day (the thresholds are daily totals, and the
+    calibration divides by 24 to reach the forecasts' mm/hr). CHIRPS and the gauges are
+    stored that way; IMERG is stored as the day's mean rate in mm/hr. The file's own
+    ``units`` decides, so a product in mm/hr is multiplied by 24 here instead of being
+    silently read as 24 times too little. A rain field with no ``units`` is taken as
+    mm/day (the CHIRPS and gauge files written before units were checked); a unit this
+    function does not know raises rather than guessing.
+    """
+    if not VARIABLES[variable].to_rate:
+        return da
+    units = str(da.attrs.get("units", "")).strip().lower()
+    if not units or units in _MM_PER_DAY:
+        return da
+    if units in _MM_PER_HOUR:
+        out = da * 24.0
+        out.attrs = {**da.attrs, "units": "mm/day"}
+        return out
+    raise ValueError(
+        f"rain truth {da.name!r} has units {da.attrs.get('units')!r}; expected a daily "
+        f"total ({sorted(_MM_PER_DAY)}) or an hourly rate ({sorted(_MM_PER_HOUR)})")
 
 
 # ── the layout ────────────────────────────────────────────────────────────────

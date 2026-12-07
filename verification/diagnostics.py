@@ -24,6 +24,7 @@ from verification import settings as _settings
 from verification.store import CountryStore as _CountryStore
 from verification.store import VARIABLES as _VARIABLE_SPECS
 from verification.store import truth_field as _truth_field
+from verification.store import obs_in_daily_units as _obs_in_daily_units
 
 #: Precipitation's decision thresholds, kept under the historical name because it is
 #: the default for the station path (gauges are precipitation-only). Thresholds are a
@@ -459,11 +460,11 @@ def build_samples(lead_hours, model="graphcast", year=DEFAULT_YEAR,
     elevation = interp_dem(fc, dem_path)
     masks = {b: m for b, m in altitude_masks(elevation).items() if b in bands}
     labels, region_ids = _region_labels_gridded(fc)
-    # The observation field, in the SAME units as the thresholds. Precipitation obs are
-    # mm/day as stored (load_obs does not convert) and its thresholds are mm/day;
-    # temperature is degC on both sides. truth_field tolerates a product naming the
-    # field differently.
-    obs_da = obs[_truth_field(obs, variable)]
+    # The observation field, in the SAME units as the thresholds. Precipitation
+    # thresholds are mm/day, so the obs are brought to mm/day from whatever the file
+    # says (IMERG is stored in mm/hr); temperature is degC on both sides. truth_field
+    # tolerates a product naming the field differently.
+    obs_da = _obs_in_daily_units(obs[_truth_field(obs, variable)], variable)
     pairs, blocks, regions = pool_pairs(fc["p_exceed"], obs_da, masks,
                                         thresholds, region_labels=labels)
     return Samples(lead_hours=lead_hours, pairs=pairs, blocks=blocks, regions=regions,
@@ -1471,7 +1472,7 @@ def _load_gridded_obs(variable, year):
     obs = xr.open_dataset(gridded_obs_path(year, variable))
     rename = {o: o.lower() for o in ("Lat", "Lon") if o in obs.dims or o in obs.coords}
     obs = obs.rename(rename)
-    da = obs[_truth_field(obs, variable)]
+    da = _obs_in_daily_units(obs[_truth_field(obs, variable)], variable)
     return da / 24.0 if spec["to_rate"] else da
 
 

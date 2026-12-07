@@ -5,14 +5,21 @@ dashboard, step by step, **with conda only** — no Docker.
 
 ## What is verified against what
 
-Five forecast models, on a 0.05° grid (TMA's national grid: 28.3–41.5° E, 12.8° S–0.1° N;
-every forecast and both truths share it exactly).
+Five forecast models over TMA's national box (28.3–41.5° E, 12.8° S–0.1° N), on two
+grids: **rain on IMERG's own 0.1° grid** (129 × 132 cells, 7,935 in Tanzania) and
+**temperature on the 0.05° grid** (258 × 264 cells, 30,817 in Tanzania). Each truth shares
+its forecasts' grid exactly, so nothing is regridded at scoring time.
 
 | variable | truth | years |
 |---|---|---|
-| **Precipitation** (mm/day) | `chirps` — CHIRPS v2.0, 0.05° | 2016–2025 |
+| **Precipitation** (mm/day) | `imerg` — GPM IMERG V07B Final, 0.1° | 2016 – 30 Sep 2025 |
 | **Daily maximum temperature** (°C) | `chirts` — CHIRTS-ERA5 | 2016–2025 |
 | Daily minimum temperature (°C) — *on request only* | `chirts` — CHIRTS-ERA5 | 2016–2025 |
+
+IMERG Final runs about four months behind real time, and V07 Final stops at
+30 September 2025, so the 2025 rain scores cover January–September only. The IMERG file
+stores rain as mm/hr (its `units` say so); every reader converts it to mm/day, so the
+thresholds below stay daily totals.
 
 Rain and Tmax are the default study. Tmin is not run by default (not even by `--full`):
 ask for it with `--variable temperature_min`.
@@ -23,13 +30,14 @@ ask for it with `--variable temperature_min`.
 | `ifs` — IFS | ✓ | ✓ | 2018–2025, **no 2023** | as GraphCast; 2024: odd days only | every day |
 | `aifs_single` — AIFS, deterministic | ✓ | — | 2016–2025 | 1–9 | 91 (~8 a month) |
 | `aifs_ens` — AIFS, ensemble mean | ✓ | — | 2016–2023 | 1–9 | 91 (~8 a month) |
-| `fgn` — FGN | ✓ | — | **2024–2025 only** | 1–9 | every day |
+| `fgn` — FGN | ✓ | — | **2022–2025 only** | 1–9 | every day |
 
 (Coverage as of 4 December 2026; TMA's folder is still filling, and the pipeline uses
 whatever is there.) The two AIFS are separate forecasts and stay separate on every chart.
-Each test year has four models: **2022** GraphCast, IFS and both AIFS; **2024** and
-**2025** GraphCast, IFS, AIFS-SINGLE and FGN. FGN starts in 2024, so it has no training
-years: it gets raw scores (MAE, bias, correlation) only, never calibrated ones.
+Each test year has four or five models: **2022** GraphCast, IFS, both AIFS and FGN;
+**2024** and **2025** GraphCast, IFS, AIFS-SINGLE and FGN. FGN starts in 2022, after the
+training years (2016–2021), so it gets raw scores (MAE, bias, correlation) only, never
+calibrated ones.
 
 All of it comes from one place, TMA's folder in the africlimate verification bucket:
 `gs://africlimate-verification/TMA-local-engine`.
@@ -110,16 +118,22 @@ First a dry run (it lists what it would fetch, and downloads nothing), then for 
 ```
 
 `--with-aifs` adds the two AIFS models and `--with-fgn` adds FGN; without them you get
-GraphCast and IFS only. All five come to about **31 GB** (GraphCast 14.5, IFS 8.3, FGN
-2.4, AIFS-ENS 2.2, AIFS-SINGLE 1.8, observations 1.4, the elevation map 0.9 MB): check the disk has room first (`df -h .`).
+GraphCast and IFS only. All five come to about **24 GB** (GraphCast 9.8, IFS 7.0, FGN
+2.9, AIFS-ENS 1.3, AIFS-SINGLE 1.2, observations 1.3, the elevation map 0.9 MB): check the
+disk has room first (`df -h .`). Rain is the small part (4.2 GB of forecasts, 0.1 GB of
+IMERG): the 0.1° grid has a quarter of the 0.05° grid's cells.
 Re-running is safe and resumes an interrupted download. It writes to `data/tanzania/`:
 
 ```
 data/tanzania/forecast/gridded/{precipitation,temperature_max,temperature_min}/{year}/{model}/{lead}h.nc
-data/tanzania/truth/chirps/gridded/precipitation/{year}.nc
+data/tanzania/truth/imerg/gridded/precipitation/{year}.nc
 data/tanzania/truth/chirts/gridded/{temperature_max,temperature_min}/{year}.nc
 data/tanzania/assets/dem.nc
 ```
+
+The rain forecasts come from the bucket's `raw/imerg/precipitation/` (already on IMERG's
+grid) and land in `forecast/gridded/precipitation/` like the others; the fetch refuses a
+variable found both there and in `raw/gridded/`, since one folder cannot hold two grids.
 
 `dem.nc` (elevation, for the altitude bands) is copied last. If it is missing (the fetch
 was interrupted, or a pen drive held no `assets/` folder), step 8 fetches it from the
@@ -164,7 +178,7 @@ instead of the bucket. Everything else on this page stays the same.
 4. Check, then eject the drive (Finder or your file manager, or the command):
 
    ```bash
-   du -sh data/tanzania                       # ~31 GB with every model
+   du -sh data/tanzania                       # ~24 GB with every model
    diskutil eject /Volumes/<NAME>             # macOS
    udisksctl unmount -b /dev/<device>         # Linux (or eject it in the file manager)
    ```
@@ -195,16 +209,15 @@ local disk: see the README, "Using your own national data".
 ```
 
 Each run does three stages — raw skill, IDR calibration, calibrated skill — and every
-truth on disk is used: CHIRPS for rainfall, CHIRTS for Tmax (and Tmin when asked for). `--year 2025`
+truth on disk is used: IMERG for rainfall, CHIRTS for Tmax (and Tmin when asked for). `--year 2025`
 tests one more year with the same training. Training follows one rule for every country:
 the years 2016–2021, each model on the ones it has. The pipeline runs every model it finds
 on disk (all five for rain and Tmax, GraphCast and IFS for Tmin), and a year or lead a
 model lacks is skipped with a note, not an error. A model with no training year on disk
-(FGN) is scored raw and not calibrated; the run says so. To score FGN, include a year it
-has: `./scripts/run_pipeline.sh --full --year 2024,2025`.
-Tanzania is a big
-grid (68,112 cells, 30,817 in Tanzania), so `--full` takes a while: start it, then
-read the dashboard when it ends.
+(FGN) is scored raw and not calibrated; the run says so; 2022, the default test year,
+already includes it. Temperature is the big grid (68,112 cells, 30,817 in Tanzania; rain
+has 17,028 and 7,935), so `--full` takes a while: start it, then read the dashboard when
+it ends.
 
 The commands each stage runs are in the README ("Running it") — use them to run one stage
 by hand.
@@ -232,8 +245,9 @@ In **`config/verification.toml`** under `[Tanzania.*]`:
 | Altitude bands | 0–500 / 500–1000 / 1000–1500 / >1500 m (18 / 23 / 48 / 11 % of the land cells) |
 | Regions | 31 regions and 170 districts (`verification/assets/admin_boundaries/tanzania/`) |
 
-The rungs were checked on 2020 inside Tanzania: rain ≥ 1 mm falls on 26 % of cell-days
-and ≥ 60 mm on 0.3 %; Tmax ≥ 30 °C on 40 % and ≥ 35 °C on 0.6 %; Tmin ≥ 20 °C on 48 % and
+The rungs were checked on 2020 inside Tanzania: rain ≥ 1 mm falls on 32 % of IMERG
+cell-days and ≥ 60 mm on 0.35 % (26 % and 0.3 % on CHIRPS, which the ladder was first set
+on); Tmax ≥ 30 °C on 40 % and ≥ 35 °C on 0.6 %; Tmin ≥ 20 °C on 48 % and
 ≥ 26 °C on about 5 %.
 
 **Seasons follow TMA's two rainfall regimes.** The north, the north-east and the coast are
@@ -251,17 +265,17 @@ no extra runs.
 
 Read once before quoting a number.
 
-- **The models do not share an evaluation set.** In 2022: GraphCast, IFS and both AIFS.
+- **The models do not share an evaluation set.** In 2022: GraphCast, IFS, both AIFS and FGN.
   In 2024: GraphCast, IFS (lead days 1, 3, 5, 7, 9), AIFS-SINGLE and FGN. In 2025:
   GraphCast, IFS, AIFS-SINGLE and FGN. Compare models on the same year.
-- **FGN is never calibrated** — two years, both after the training window — so it has
+- **FGN is never calibrated** — four years, all after the training window — so it has
   no CRPS, ROC, reliability or cost-loss curves; compare it on MAE, bias and correlation.
 - **AIFS rests on ~8 forecasts a month** (91 a year, every month represented), a quarter
   of a daily model's samples, so its scores are noisier — and its calibration trains on
   fewer days: 6 × 91 for each. IFS trains on 2018–2021 only.
 - **No AIFS or FGN for Tmin** in TMA's folder.
 - **The elevation map is ETOPO1 bedrock** at 1 arc-minute (the same source as Kenya's),
-  interpolated to the 0.05° grid. Kilimanjaro's summit cells read ~5,100 m; the top band
+  interpolated to each grid (0.05° for temperature, 0.1° for rain). Kilimanjaro's summit cells read ~5,100 m; the top band
   starts at 1,500 m and holds the Southern Highlands, Kilimanjaro, Meru and the Usambaras.
 - **Small districts cannot carry a threshold curve.** 21 of 170 districts have fewer than
   10 cells (median: 104) — the town councils (Musoma, Kigoma, Moshi and Bukoba Urban,
@@ -269,16 +283,19 @@ Read once before quoting a number.
   Read their region or the national view; the sample box under each chart gives the event
   count. Zanzibar's regions are small too (Mjini Magharibi: 5 cells).
 - **The national score includes lake water; districts do not.** The country mask covers
-  Tanzania's parts of lakes Victoria, Tanganyika and Nyasa, and CHIRPS and CHIRTS have
+  Tanzania's parts of lakes Victoria, Tanganyika and Nyasa, and IMERG and CHIRTS have
   values there. About 2,000 cells (6.5 % of the country) lie in no district, mostly over
   Victoria and Tanganyika: they count in the national score, through the `unassigned`
   region, but in no region or district.
 - **CHIRTS-ERA5 nights run warm.** In 2020 the mean Tmin is 26.6 °C at Dar es Salaam and
   15.1 °C at Njombe. Thresholds are set on this data, not on station climatology: a
   "26 °C night" here is the warmest ~5 % of CHIRTS-ERA5 cell-days.
-- **Every daily window here is 00–00 UTC**: CHIRPS, and each model's rain and
+- **Every daily window here is 00–00 UTC**: IMERG, and each model's rain and
   temperature (TMA's harmonised files say so in their `time_convention`). The dashboard's
   generic note that AIFS rain is offset 6 h from a 06–06 UTC truth day does not apply
   to Tanzania.
-- **The test years must come after 2021** (2022, 2024, 2025); CHIRPS and CHIRTS run to
-  2025.
+- **The test years must come after 2021** (2022, 2024, 2025); CHIRTS runs to the end of
+  2025, IMERG to 30 September 2025.
+- **Rain scores are 0.1° scores.** IMERG is coarser than CHIRPS (0.05°): one rain cell is
+  four temperature cells, so a district holds about a quarter as many rain cells as the
+  counts below, which are for the 0.05° grid.

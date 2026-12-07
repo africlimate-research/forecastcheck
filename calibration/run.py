@@ -61,6 +61,7 @@ from calibration.training import stack_training_years
 from verification import provenance as _provenance
 from verification.store import VARIABLES as _STORE_VARIABLES
 from verification.store import truth_field as _truth_field
+from verification.store import obs_in_daily_units as _obs_in_daily_units
 from verification.store import CountryStore as _CountryStore
 from verification.store import exceedance_internal as _exceedance_internal
 from verification.store import exceedance_thresholds as _exceedance_thresholds
@@ -157,7 +158,7 @@ def _load_obs(year: int, variable: str) -> xr.DataArray:
     rename = {o: o.lower() for o in ("Lat", "Lon") if o in obs.dims or o in obs.coords}
     obs = obs.rename(rename)
     spec = _VARIABLE_SPEC[variable]
-    da = obs[_truth_field(obs, variable)]
+    da = _obs_in_daily_units(obs[_truth_field(obs, variable)], variable)
     return da * _MM_DAY_TO_MM_HR if spec["to_rate"] else da
 
 
