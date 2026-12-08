@@ -25,3 +25,6 @@ uv.lock
 
 # This machine's country (deployments/{name}.toml): echo senegal > .deployment
 .deployment
+
+# The operational replay sandbox (scripts/simulate_operational.py).
+data_sim/
