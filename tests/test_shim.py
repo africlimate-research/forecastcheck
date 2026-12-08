@@ -46,6 +46,9 @@ def test_shim_discover_index():
         root = Path(tmp) / "africa"
         _make_summary(root, "graphcast", "precipitation", "chirts-gridded", "crps", 2022, 120)
         df = SummarySet.discover(root).index
+        # the calendar year, plus the last-12-months view built from it
+        assert sorted(df["year"].astype(str)) == ["2022", "last-12-months"]
+        df = df[df["year"].astype(str) == "2022"]
         assert len(df) == 1
         r = df.iloc[0]
         assert r["forecast"] == "graphcast" and r["target"] == "chirts-gridded" and r["metric"] == "crps"

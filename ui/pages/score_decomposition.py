@@ -70,6 +70,7 @@ from ui.components.chrome import (
     render_header,
 )
 from ui.components.filters import _altitude_band_options
+from verification.rolling import LAST12, is_rolling, year_label, year_options
 from ui.pages.national_overview import (ALL_BANDS, ALL_YEARS, _draw_map,
                                         _render_sample_caveat,
                                         _season_leadtime)
@@ -212,6 +213,12 @@ def _band_station_ids(ltd, band):
     return {int(sid) for sid, v in zip(sids, vals) if np.isfinite(v)}
 
 
+def _with_all_years(years: list) -> list:
+    """The last 12 months first (the default), then "All years", then each year."""
+    rolled = [y for y in years if is_rolling(y)]
+    return rolled + [ALL_YEARS] + [y for y in years if not is_rolling(y)]
+
+
 def _years_in_scope(menu, forecast, truth, variable, year=None):
     """Discovered years for a forecast, narrowed to ``year`` when one is picked.
 
@@ -220,7 +227,10 @@ def _years_in_scope(menu, forecast, truth, variable, year=None):
     per-gauge drill-down alike. ``year`` None = every year (the ALL_YEARS mean).
     """
     years = menu.values("year", forecast=forecast, target=truth, variable=variable)
-    return [y for y in years if year is None or y == year]
+    # "All years" means the calendar years: the last 12 months overlap them.
+    if year is not None:
+        return [y for y in years if y == year]
+    return [y for y in years if not is_rolling(y)]
 
 
 def _load_years(menu, forecast, truth, variable, metric, root, year=None):
@@ -341,10 +351,9 @@ def _miscalibration_section(region: str) -> None:
                 # for a miscalibration gap to exist at all.
                 yr_sets = [set(_mcb_years(menu, m, f"{m}-idr", variable, truth))
                            for m in models]
-                all_years = sorted(set.intersection(*yr_sets), reverse=True) \
-                    if yr_sets else []
-                year_pick = st.selectbox("YEAR", [ALL_YEARS] + all_years,
-                                         key="sd_mc_year")
+                all_years = year_options(set.intersection(*yr_sets)) if yr_sets else []
+                year_pick = st.selectbox("YEAR", _with_all_years(all_years),
+                                         key="sd_mc_year", format_func=year_label)
                 year = None if year_pick == ALL_YEARS else year_pick
                 season = st.selectbox("SEASON", list(SEASONS),
                                       index=_idx(list(SEASONS), DEFAULT_SEASON),
@@ -474,6 +483,8 @@ def _mcb_pairs(menu, base, idr, variable, truth, year=None):
     for y in menu.values("year", forecast=base, target=truth, variable=variable):
         if year is not None and y != year:
             continue
+        if year is None and is_rolling(y):      # "All years": calendar years only
+            continue
         raw = menu.resolve_storage(forecast=base, target=truth, metric="crps",
                                    year=y, variable=variable)
         cal = menu.resolve_storage(forecast=idr, target=truth, metric="crps",
@@ -487,8 +498,9 @@ def _mcb_pairs(menu, base, idr, variable, truth, year=None):
 
 def _mcb_years(menu, base, idr, variable, truth) -> list[str]:
     """Years offered by the YEAR selector — paired years only, newest first."""
-    return sorted({y for y, _r, _c, _l
-                   in _mcb_pairs(menu, base, idr, variable, truth)}, reverse=True)
+    years = {y for y, _r, _c, _l in _mcb_pairs(menu, base, idr, variable, truth)}
+    years |= {y for y, _r, _c, _l in _mcb_pairs(menu, base, idr, variable, truth, LAST12)}
+    return year_options(years)
 
 
 def _mcb_leads(menu, base, idr, variable, truth, year=None):
@@ -861,10 +873,10 @@ def _discrimination_section(region: str) -> None:
                 metric = "crps"
 
             with config_group("sd_dc", "co", "Conditioning"):
-                common_years = sorted(_years_in_scope(menu, model, truth, variable),
-                                      reverse=True)
-                year_pick = st.selectbox("YEAR", [ALL_YEARS] + common_years,
-                                         key="sd_dc_year")
+                common_years = year_options(menu.values(
+                    "year", forecast=model, target=truth, variable=variable))
+                year_pick = st.selectbox("YEAR", _with_all_years(common_years),
+                                         key="sd_dc_year", format_func=year_label)
                 year = None if year_pick == ALL_YEARS else year_pick
                 season = st.selectbox("SEASON", list(SEASONS),
                                       index=_idx(list(SEASONS), DEFAULT_SEASON),

@@ -190,6 +190,18 @@ def retrain_window(today: date, train_start: int = TRAIN_START) -> Window:
     return Window(tuple(range(train_start, y)), y)
 
 
+def backfill_window(test_year: int, train_start: int = TRAIN_START) -> Window:
+    """The one-off go-live backfill: the year before the first test year, scored with a
+    fit on the years before it (… Y-2), so the dashboard has 12 months from day one."""
+    y = test_year - 1
+    return Window(tuple(range(train_start, y)), y)
+
+
+def backfill_day(truth: str, test_year: int, go_live: date) -> date:
+    """When the backfill can run: once the backfilled year's December is published."""
+    return max(go_live, december_published(truth, test_year - 1))
+
+
 def retrain_due(today: date, truth: str, last_train_end: int | None) -> bool:
     """True when the window has moved past the last fit's final training year."""
     return last_train_end is not None and window(today, truth).train[-1] > last_train_end

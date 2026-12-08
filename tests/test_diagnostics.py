@@ -307,9 +307,12 @@ def test_f1_annual_monthly_averages():
                       coords={"time": time, "lat": [0, 1], "lon": [0, 1]})
     ds = annual_monthly_averages(da)
     assert set(ds.data_vars) == {"annual_average", "annual_spatial_average",
-                                 "monthly_average", "monthly_spatial_average"}
+                                 "monthly_average", "monthly_spatial_average",
+                                 "month_days"}
     np.testing.assert_array_equal(
         np.atleast_1d(ds["monthly_average"].squeeze().values), np.arange(1, 13))
+    # the days behind each month, which weight the dashboard's last-12-months view
+    assert ds["month_days"].values.tolist() == [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
     assert ds["monthly_spatial_average"].dims == ("month", "lat", "lon")
     asa = ds["annual_spatial_average"].squeeze().values
     assert np.allclose(asa, asa.flat[0])

@@ -16,6 +16,7 @@ from ui.components import threshold_figures
 from ui.services.data_cache import ui_results_root
 from ui.services.engine import kind_of
 from ui.services.threshold_data import discover_curves, load_curve
+from verification.rolling import is_rolling, year_label, year_options
 from ui.utils.leads import common_leads
 from ui.utils.regions import default_region
 from verification.seasons import DEFAULT_SEASON_SLUG, season_label
@@ -38,7 +39,11 @@ def render() -> None:
     col_filters, col_charts = st.columns([1, 3.5], gap="large")
 
     with col_filters:
-        year = st.selectbox("Year", sorted(df["year"].unique()), key="t_year")
+        year = st.selectbox("Year", year_options(df["year"].unique()), key="t_year",
+                            format_func=year_label)
+        if is_rolling(year):
+            st.caption("Last 12 months of scored days: each month from the year it "
+                       "belongs to, scored by that year's fit.")
         d = df[df["year"] == year]
         variable = st.selectbox("Variable", sorted(d["variable"].unique()),
                                 format_func=variable_label, key="t_var")

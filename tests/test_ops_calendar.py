@@ -140,3 +140,37 @@ def test_state_round_trips_and_knows_what_is_done(tmp_path):
     assert not s2.done("imerg", date(2025, 3, 24))
     assert not s2.done("chirts", date(2025, 4, 6))
     assert s2.stamp("imerg").train_end == 2024
+
+
+# ── the go-live backfill ───────────────────────────────────────────────────────────────
+def test_backfill_scores_the_year_before_on_the_years_before_it():
+    w = cal.backfill_window(2026)
+    assert w.test == 2025 and w.train == tuple(range(2016, 2025))
+    assert w.label == "train2016-2024"
+
+
+def test_backfill_waits_for_the_backfilled_december():
+    go_live = date(2025, 1, 1)
+    assert cal.backfill_day("imerg", 2025, go_live) == date(2025, 1, 1)
+    assert cal.backfill_day("chirts", 2025, go_live) == date(2025, 1, 6)   # Q4 2024
+
+
+def test_the_replay_backfills_before_its_first_tick():
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location(
+        "simulate_operational",
+        Path(__file__).resolve().parent.parent / "scripts" / "simulate_operational.py")
+    sim = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = sim                 # its dataclasses look themselves up
+    spec.loader.exec_module(sim)
+    evs = sim.events(date(2025, 1, 1), date(2025, 1, 10), ["imerg", "chirts"])
+    assert [(e.day.isoformat(), e.truth, e.kind) for e in evs] == [
+        ("2025-01-01", "imerg", "backfill"),
+        ("2025-01-06", "chirts", "backfill"),
+        ("2025-01-06", "chirts", "tick"),
+        ("2025-01-06", "imerg", "tick"),
+    ]
+    assert all(e.kind != "backfill" for e in
+               sim.events(date(2025, 1, 1), date(2025, 1, 10), ["imerg"], backfill=False))

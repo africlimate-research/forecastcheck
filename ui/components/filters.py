@@ -14,6 +14,7 @@ from ui.app_config.settings import (DEFAULT_REGION, DEFAULT_SEASON, REGIONS,
                                                  variable_label)
 from ui.services.data_cache import get_menu_index
 from ui.utils.styling import inject_css
+from verification.rolling import LAST12, is_rolling, year_label, year_options
 
 # ── Filter panel CSS — scoped to the inline panel ─────────────────────────
 _PANEL_CSS = """
@@ -147,6 +148,23 @@ def _altitude_band_options(menu, region, variable, truth, metric, year, variants
     return []
 
 
+def _rolling_note(menu, variable, truth, metric, variants) -> str:
+    """Which months the 12-month view holds, from the first selected model's file."""
+    from ui.services.data_cache import ui_results_root
+    from ui.services.engine import rolling_span
+
+    for fc in variants:
+        r = menu.resolve_storage(forecast=fc, target=truth, metric=metric,
+                                 year=LAST12, variable=variable)
+        if not r or not r["leads"]:
+            continue
+        got = rolling_span(fc, r["native_var"], truth, r["storage_metric"],
+                           r["leads"][0], root=ui_results_root())
+        if got:
+            return got[0].note()
+    return ""
+
+
 # ── Main render ───────────────────────────────────────────────────────────
 
 def render_filters() -> FilterState:
@@ -197,9 +215,12 @@ def render_filters() -> FilterState:
 
     with st.expander("🌍 Spatial & Temporal", expanded=True):
         region = _selectbox("Region / Country", REGIONS, default=DEFAULT_REGION, key="f_region")
-        years  = menu.values("year")
-        year   = _selectbox("Year", years,
-                            default="2024" if "2024" in years else None, key="f_year")
+        # The last 12 months of scored days first, then the calendar years, newest
+        # first. The 12 months are the default view (OPERATIONAL_PLAN.md: "What the
+        # dashboard shows by default").
+        years  = year_options(menu.values("year"))
+        year   = _selectbox("Year", years, default=years[0] if years else None,
+                            key="f_year", format_func=year_label)
         # Fixed options (not discovery-driven): Yearly + the deployment's seasons.
         # Drives the season aggregate on the Lead-Time, Spatial, and Comparison
         # sub-tabs; the Seasonal Evaluation tab keeps its own month-range control.
@@ -241,6 +262,11 @@ def render_filters() -> FilterState:
             altitude_band = "all" if sel == "All altitudes" else sel.removesuffix(" m")
         else:
             altitude_band = "all"
+
+    if is_rolling(year):
+        note = _rolling_note(menu, variable, truth, metric_key, selected_variants)
+        if note:
+            st.caption(f"🗓️ {note}")
 
     return FilterState(
         region=region,

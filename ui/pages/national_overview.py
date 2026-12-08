@@ -62,6 +62,7 @@ from ui.utils.geo import (annual_spatial_grid, apply_band, band_monthly_means,
                           band_season_mean, regional_monthly_means,
                           regional_season_mean)
 from ui.utils.regions import mask_region
+from verification.rolling import is_rolling, year_label
 
 #: ALTITUDE selector sentinel — every band, i.e. no elevation filter.
 ALL_BANDS = "All altitudes"
@@ -421,8 +422,13 @@ def _render_config(menu, prefix: str, include_lead_time: bool,
                 set(menu.values("year", forecast=f, target=truth,
                                 variable=variable, metric=metric))
                 for f in picked)))
-            year_opts = [ALL_YEARS] + sorted(all_years, reverse=True)
-            year_pick = st.selectbox("YEAR", year_opts, key=f"{prefix}_year")
+            # The last 12 months come first and are the default; "All years"
+            # averages the calendar years only (the 12 months overlap them).
+            rolled = [y for y in all_years if is_rolling(y)]
+            all_years = [y for y in all_years if not is_rolling(y)]
+            year_opts = rolled + [ALL_YEARS] + sorted(all_years, reverse=True)
+            year_pick = st.selectbox("YEAR", year_opts, key=f"{prefix}_year",
+                                     format_func=year_label)
             years = all_years if year_pick == ALL_YEARS else [year_pick]
 
             if include_season:
@@ -490,6 +496,8 @@ def _load_all_years(menu, cfg, root):
     picked = cfg.get("year")
     if picked is not None:
         years = [y for y in years if y == picked]
+    else:                                  # all calendar years, not the 12-month view
+        years = [y for y in years if not is_rolling(y)]
     out: dict = {}
     for y in years:
         rs = menu.resolve_storage(forecast=cfg["forecast"], target=cfg["truth"],

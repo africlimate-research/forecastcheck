@@ -50,6 +50,7 @@ from ui.pages.threshold.threshold import _axes_metric, _draw, _load_series
 from ui.services.data_cache import ui_results_root
 from ui.services.engine import kind_of
 from ui.services.threshold_data import discover_curves, load_curve
+from verification.rolling import year_label, year_options
 from ui.utils.leads import common_leads
 from verification.seasons import DEFAULT_SEASON_SLUG, season_label
 
@@ -133,8 +134,8 @@ def _threshold_section(region: str) -> None:
         with st.container(key="dm_thr_config"):
             _config_title()
             with config_group("dm_thr", "ft", "Forecast &amp; Truth"):
-                year = st.selectbox("YEAR", sorted(df["year"].unique()),
-                                    key="dm_thr_year")
+                year = st.selectbox("YEAR", year_options(df["year"].unique()),
+                                    key="dm_thr_year", format_func=year_label)
                 d = df[df["year"] == year]
                 variable = st.selectbox("VARIABLE", sorted(d["variable"].unique()),
                                         format_func=variable_label, key="dm_thr_var")

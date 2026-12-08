@@ -1312,6 +1312,8 @@ def annual_monthly_averages(da, time_dim="time", band_masks=None):
       station markers without knowing the DEM.
 
     Without ``band_masks`` the file keeps its legacy shape (old data stays valid).
+
+    ``month_days(month)`` counts the days behind each monthly mean.
     """
     spatial = [d for d in da.dims if d != time_dim]
     annual_spatial = da.groupby(f"{time_dim}.year").mean(time_dim, skipna=True)
@@ -1322,6 +1324,10 @@ def annual_monthly_averages(da, time_dim="time", band_masks=None):
          "monthly_average": monthly_spatial.mean(spatial, skipna=True),
          "monthly_spatial_average": monthly_spatial},
     )
+    # Days behind each monthly mean: what weights the months when the dashboard builds
+    # its last-12-months view from two years' files (verification.rolling).
+    ds["month_days"] = da[time_dim].groupby(f"{time_dim}.month").count().astype(np.int32)
+    ds["month_days"].attrs["long_name"] = "scored days per month"
     if band_masks:
         labels = list(band_masks)
         coords = {d: da[d] for d in spatial if d in da.coords}
@@ -1380,7 +1386,7 @@ def compute_crps(lead_hours, model="graphcast", year=DEFAULT_YEAR,
     ds = annual_monthly_averages(fc["crps"], band_masks=band_masks_for(fc["crps"]))
     units = fc["crps"].attrs.get("units", "")
     for v in ds.data_vars:
-        if v != "altitude_band":          # int8 index layer, not a physical quantity
+        if v not in ("altitude_band", "month_days"):   # not physical quantities
             ds[v].attrs["units"] = units
     ds.attrs["lead_hours"] = lead_hours
     return ds
@@ -1535,7 +1541,7 @@ def compute_deterministic(lead_hours, model="graphcast", year=DEFAULT_YEAR,
 
     units = fc_da.attrs.get("units", "")
     for v in ds.data_vars:
-        if v != "altitude_band":          # int8 index layer, not a physical quantity
+        if v not in ("altitude_band", "month_days"):   # not physical quantities
             ds[v].attrs["units"] = units
     ds.attrs["lead_hours"] = lead_hours
     return ds
@@ -1588,7 +1594,7 @@ def compute_deterministic_station(lead_hours, model="graphcast", year=DEFAULT_YE
     elev_src = fc_al if "elevation" in fc_al.coords else obs_al
     ds = annual_monthly_averages(diff, band_masks=band_masks_for(elev_src))
     for v in ds.data_vars:
-        if v != "altitude_band":          # int8 index layer, not a physical quantity
+        if v not in ("altitude_band", "month_days"):   # not physical quantities
             ds[v].attrs["units"] = units
     ds.attrs["lead_hours"] = lead_hours
     return ds

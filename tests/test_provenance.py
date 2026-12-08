@@ -112,6 +112,9 @@ def test_e5_write_dataset_stamps_and_discovery_still_works():
         # layout, so it is not appended here), and discovery walks exactly that.
         root = Path(tmp)
         idx = SummarySet.discover(root).index
+        # one calendar-year run, plus the last-12-months view built from it
+        assert sorted(idx["year"]) == ["2022", "last-12-months"], idx
+        idx = idx[idx["year"] == "2022"]
         assert len(idx) == 1, idx
         row = idx.iloc[0]
         assert row["forecast"] == "graphcast-idr" and row["metric"] == "crps"

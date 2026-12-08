@@ -25,6 +25,7 @@ from ui.utils.geo import (annual_spatial_grid, ensure_region_warm,
                                        is_region_warm, regional_annual_mean,
                                        regional_monthly_means, subset_region)
 from ui.utils.regions import prewarm_masks
+from verification.rolling import is_rolling, year_label
 
 _clim_loader = ClimatologyLoader()
 _DATA_CACHE: dict[tuple, dict[int, LeadTimeData]] = {}
@@ -612,7 +613,13 @@ def _charts_fragment(f: FilterState, subtract_clim: bool, altitude_band: str = "
         if altitude_band != "all":
             # Band view: the multi-year blend aggregates regional means, not
             # band means — offer the sidebar year only rather than mixing.
-            st.caption(f"Altitude {altitude_band} m · sidebar year ({f.year}) only")
+            st.caption(f"Altitude {altitude_band} m · sidebar year ({year_label(f.year)}) only")
+            selected_years = [f.year]
+            monthly_overrides, seasonal_no_data, seasonal_incomplete = None, [], None
+        elif is_rolling(f.year):
+            # The 12 months overlap the calendar years: blending them would count
+            # months twice. Each month shows once, from the year it belongs to.
+            st.caption("Last 12 months · each month from the year it belongs to")
             selected_years = [f.year]
             monthly_overrides, seasonal_no_data, seasonal_incomplete = None, [], None
         else:
@@ -623,7 +630,7 @@ def _charts_fragment(f: FilterState, subtract_clim: bool, altitude_band: str = "
                 st.session_state["seasonal_years"] = [f.year]
             selected_years = st.multiselect(
                 "Average across years",
-                options=get_menu_index().values("year"),
+                options=[y for y in get_menu_index().values("year") if not is_rolling(y)],
                 key="seasonal_years",
                 help="Defaults to the sidebar year; add more to blend a multi-year mean.",
             )
@@ -709,7 +716,7 @@ def _render_toolbar(f: FilterState) -> bool:
             "#F3F4F6", "#374151", "#E5E7EB",
         )
         year_pill = _pill(
-            f"🗓️ {f.year}",
+            f"🗓️ {year_label(f.year)}",
             "#F3F4F6", "#374151", "#E5E7EB",
         )
         band_pill = _pill(

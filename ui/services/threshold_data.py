@@ -17,6 +17,7 @@ import xarray as xr
 from ui.backend.nc_io import read_dataset
 from ui.services.engine import RUN_KEYS
 from verification import curves as _curves
+from verification import rolling as _rolling
 from verification.regions import default_region
 from verification.seasons import DEFAULT_SEASON_SLUG, season_months
 from verification.store import (BY_REGION_SUBDIR, SUBDIR_SEGMENTS, facet_relpath,
@@ -113,9 +114,26 @@ def discover_curves(root: Union[Path, str, None] = None) -> pd.DataFrame:
     if not root_path.exists():
         return pd.DataFrame(columns=columns)
     by_run: dict = {}
+    from_store: set = set()
     for nc in sorted(root_path.rglob("*h.nc")):
         for idx in _index_entries(nc, root_path):
-            by_run.setdefault(tuple(idx[k] for k in CURVE_KEYS), set()).add(idx["lead"])
+            key = tuple(idx[k] for k in CURVE_KEYS)
+            by_run.setdefault(key, set()).add(idx["lead"])
+            if _parse_curve_path(nc, root_path) is None:
+                from_store.add(key)
+    # The last 12 months: offered for every run whose latest year has a count store.
+    year_at = CURVE_KEYS.index("year")
+    latest: dict = {}
+    for key in by_run:
+        if not str(key[year_at]).isdigit():
+            continue
+        rest = key[:year_at] + key[year_at + 1:]
+        if rest not in latest or int(key[year_at]) > int(latest[rest][year_at]):
+            latest[rest] = key
+    for rest, key in latest.items():
+        if key in from_store:
+            rolled = key[:year_at] + (_rolling.LAST12,) + key[year_at + 1:]
+            by_run[rolled] = set(by_run[key])
     rows = [{**dict(zip(CURVE_KEYS, key)), "leads": sorted(leads)}
             for key, leads in by_run.items()]
     rows.sort(key=lambda r: tuple(r[k] for k in CURVE_KEYS))
@@ -167,6 +185,9 @@ def load_curve(forecast, native_var, target, metric, year, lead,
     their segments after the year: ``.../{year}/[{region}/][{season}/]{lead}h.nc``.
     """
     base = Path(str(root) if root is not None else ".")
+    if _rolling.is_rolling(year):
+        return _load_rolling_curve(base, forecast, native_var, target, metric, lead,
+                                   region, season)
 
     # A precomputed file, when the pipeline wrote one for this exact combination. It is
     # read in full and is small; deriving the same numbers from the count store means
@@ -216,6 +237,92 @@ def _derive_cached(store_path: str, metric: str, regions: tuple, months: tuple):
             out = derive(counts, regions=list(regions) or None,
                          months=list(months) or None)
             return out.load()
+
+
+def _store_years(base, forecast, native_var, target, metric, lead) -> dict:
+    """{year: count store} of one run + lead, numeric years only."""
+    probe = _store_path(base, forecast, native_var, target, metric, "0000", lead)
+    # .../{metric}/{year}/by_region/{lead}h.nc
+    metric_dir, tail = probe.parents[2], probe.relative_to(probe.parents[1])
+    if not metric_dir.is_dir():
+        return {}
+    return {int(y.name): y / tail for y in metric_dir.iterdir()
+            if y.name.isdigit() and (y / tail).exists()}
+
+
+def rolling_curve_span(forecast, native_var, target, metric, lead, root=None):
+    """(span, previous-year store, latest store) of the 12-month view, or None.
+
+    The months come from the store itself: a ROC store's months with any count, a
+    reliability store's ``month`` coordinate of its days.
+    """
+    base = Path(str(root) if root is not None else ".")
+    years = _store_years(base, forecast, native_var, target, metric, lead)
+    if not years:
+        return None
+    latest = max(years)
+    prev = years.get(latest - 1)
+    months = _store_months(str(years[latest]), years[latest].stat().st_mtime)
+    span = _rolling.span_for(latest, months, prev is not None)
+    return None if span is None else (span, prev, years[latest])
+
+
+@lru_cache(maxsize=128)
+def _store_months(store_path: str, mtime: float) -> tuple:
+    from ui.backend.nc_io import _HDF5_LOCK
+
+    with _HDF5_LOCK:
+        with xr.open_dataset(store_path) as ds:
+            if "day" in ds.dims:
+                return tuple(sorted({int(m) for m in ds["month"].values}))
+            # ROC: hits + misses is the event count, constant over prob; any sample at
+            # all in a month shows as a non-zero total at the lowest cut-off.
+            first = ds.isel(prob=0)
+            total = sum(first[k] for k in ("hits", "false_alarms", "misses",
+                                           "correct_negatives"))
+            per_month = total.sum([d for d in total.dims if d != "month"]).values
+            return tuple(int(m) for m, n in zip(ds["month"].values, per_month) if n > 0)
+
+
+def _load_rolling_curve(base, forecast, native_var, target, metric, lead, region, season):
+    got = rolling_curve_span(forecast, native_var, target, metric, lead, root=base)
+    if got is None:
+        raise FileNotFoundError(f"no 12-month view for {forecast} {metric} {lead}h")
+    span, prev, cur = got
+    return _derive_rolling_cached(
+        str(prev) if prev else None, prev.stat().st_mtime if prev else 0.0,
+        str(cur), cur.stat().st_mtime, span.year, span.last_month, span.has_previous,
+        metric, tuple(_leaf_ids(region) or ()),
+        tuple(season_months(season or DEFAULT_SEASON_SLUG) or ()))
+
+
+@lru_cache(maxsize=64)
+def _derive_rolling_cached(prev_path, prev_mtime, cur_path, cur_mtime, year, last_month,
+                           has_prev, metric, regions, months):
+    """A curve of the last 12 months: both years' stores composed, then derived."""
+    from ui.backend.nc_io import _HDF5_LOCK
+
+    span = _rolling.Span(year, last_month, has_prev)
+    source = _curves.SOURCE_METRIC.get(metric, metric)
+    compose = (_rolling.compose_reliability_store if source == "reliability"
+               else _rolling.compose_roc_store)
+    with _HDF5_LOCK:
+        with xr.open_dataset(cur_path) as cur:
+            if regions:
+                cur = cur.sel(region=[r for r in regions if r in set(cur["region"].values.tolist())])
+            cur = cur.load()
+        prev = None
+        if prev_path and span.previous_months:
+            with xr.open_dataset(prev_path) as p:
+                if regions:
+                    p = p.sel(region=[r for r in regions if r in set(p["region"].values.tolist())])
+                prev = p.load()
+    counts = compose(prev, cur, span)
+    out = _curves.DERIVERS[metric](counts, regions=list(regions) or None,
+                                   months=list(months) or None)
+    out = out.load()
+    out.attrs.update(rolling_window=span.label, rolling_note=span.note())
+    return out
 
 
 # ═════════════════════════════════════════════════════════════════════════

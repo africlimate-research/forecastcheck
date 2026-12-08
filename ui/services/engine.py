@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Optional, Union
 
@@ -20,6 +21,7 @@ import pandas as pd
 import xarray as xr
 
 from ui.backend.nc_io import read_dataset
+from verification import rolling as _rolling
 from verification.store import (TRANSFORM_SUBDIR, facet_relpath,
                                 parse_facet_relpath, split_truth_source,
                                 truth_source)
@@ -84,7 +86,12 @@ def open_summary(forecast, native_var, target, metric, year, lead, *, root=None)
     Checks the path exists first and raises FileNotFoundError before touching the netCDF
     backend — otherwise the h5 backend dumps its C error stack to stderr for missing leads
     (the prewarm probes canonical leads a run may not have).
+
+    ``year`` may be the last-12-months token (:data:`verification.rolling.LAST12`): the
+    summary is then assembled from the latest scored year and the one before.
     """
+    if _rolling.is_rolling(year):
+        return open_rolling_summary(forecast, native_var, target, metric, lead, root=root)
     path = transform_path(forecast, native_var, target, metric, year, lead,
                           root=str(root) if root is not None else None)
     if not Path(path).exists():
@@ -116,6 +123,77 @@ def _classify_target_kind(target_name: str, summary_file: Path) -> str:
     return "unknown"
 
 
+def _summary_years(forecast, native_var, target, metric, lead, root) -> dict[int, Path]:
+    """{year: summary file} of one run + lead, numeric years only."""
+    probe = Path(transform_path(forecast, native_var, target, metric, "0000", lead,
+                                root=str(root) if root is not None else None))
+    metric_dir, tail = probe.parents[2], probe.relative_to(probe.parents[1])
+    if not metric_dir.is_dir():
+        return {}
+    out = {}
+    for ydir in metric_dir.iterdir():
+        if ydir.name.isdigit() and (ydir / tail).exists():
+            out[int(ydir.name)] = ydir / tail
+    return out
+
+
+def rolling_span(forecast, native_var, target, metric, lead, *, root=None):
+    """(span, previous-year file, latest-year file) of the 12-month view, or None."""
+    years = _summary_years(forecast, native_var, target, metric, lead, root)
+    if not years:
+        return None
+    latest = max(years)
+    prev_path = years.get(latest - 1)
+    months = _scored_months_cached(str(years[latest]), _mtime(years[latest]))
+    span = _rolling.span_for(latest, months, prev_path is not None)
+    if span is None:
+        return None
+    return span, prev_path, years[latest]
+
+
+@lru_cache(maxsize=256)
+def _scored_months_cached(path: str, mtime: float) -> tuple:
+    return tuple(_rolling.scored_months(read_dataset(path)))
+
+
+def _mtime(path) -> float:
+    return Path(path).stat().st_mtime if path is not None else 0.0
+
+
+@lru_cache(maxsize=128)
+def _compose_cached(prev_path, prev_mtime, cur_path, cur_mtime, year, last_month, has_prev):
+    span = _rolling.Span(year, last_month, has_prev)
+    prev = read_dataset(prev_path) if (prev_path and span.previous_months) else None
+    return _rolling.compose_summary(prev, read_dataset(cur_path), span)
+
+
+def open_rolling_summary(forecast, native_var, target, metric, lead, *, root=None) -> xr.Dataset:
+    """The last-12-months summary of one run + lead (see :mod:`verification.rolling`)."""
+    if metric not in _rolling.MEAN_METRICS:
+        raise FileNotFoundError(f"no 12-month view for {metric}")
+    got = rolling_span(forecast, native_var, target, metric, lead, root=root)
+    if got is None:
+        raise FileNotFoundError(transform_path(forecast, native_var, target, metric,
+                                               _rolling.LAST12, lead, root=root))
+    span, prev_path, cur_path = got
+    ds = _compose_cached(str(prev_path) if prev_path else None, _mtime(prev_path),
+                         str(cur_path), _mtime(cur_path),
+                         span.year, span.last_month, span.has_previous)
+    return ds.copy()
+
+
+def _rolling_rows(rows) -> list[dict]:
+    """One last-12-months row per run of a mean metric, with its latest year's leads."""
+    latest: dict = {}
+    for row in rows:
+        if row["metric"] not in _rolling.MEAN_METRICS or not str(row["year"]).isdigit():
+            continue
+        key = (row["forecast"], row["native_var"], row["target"], row["metric"])
+        if key not in latest or int(row["year"]) > int(latest[key]["year"]):
+            latest[key] = row
+    return [{**row, "year": _rolling.LAST12} for row in latest.values()]
+
+
 @dataclass(frozen=True)
 class SummarySet:
     """The set of discovered scalar-metric runs, exposed as a faceted index."""
@@ -143,6 +221,7 @@ class SummarySet:
             row["leads"] = sorted(leads)
             row["target_kind"] = _classify_target_kind(row["target"], sample[key])
             rows.append(row)
+        rows += _rolling_rows(rows)
         return cls(rows=tuple(sorted(rows, key=lambda r: tuple(r[k] for k in RUN_KEYS))))
 
     @property

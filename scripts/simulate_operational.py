@@ -11,7 +11,11 @@ would run:
   the calibrated forecasts (``idr/``), and log a timeline row;
 - the yearly retrain of a truth, once its December is published: rescore the finished
   year with its full truth, freeze its scores under its window, then fit on one more
-  year. Saving that fit is change M, not written yet: the fit is timed, then discarded.
+  year. Saving that fit is change M, not written yet: the fit is timed, then discarded;
+- the go-live backfill, once per truth (--backfill, on by default): the year before the
+  first test year, scored with a fit on the years before it and frozen, so the
+  dashboard's last 12 months are full from day one. It runs once that year's December
+  is published.
 
 Everything is written under a sandbox data root (default ``data_sim/``): its
 ``forecast/`` and ``assets/`` are symlinks to the real data, the truths of past years
@@ -56,16 +60,23 @@ IDR_METRICS = ["crps", "roc", "reliability", "cost_loss"]
 class Event:
     day: date
     truth: str
-    kind: str            # "tick" or "retrain"
+    kind: str            # "backfill", "tick" or "retrain"
 
     @property
     def variable(self) -> str:
         return TRUTHS[self.truth]
 
 
-def events(start: date, end: date, truths) -> list[Event]:
+KIND_ORDER = {"backfill": 0, "retrain": 1, "tick": 2}
+
+
+def events(start: date, end: date, truths, backfill: bool = True) -> list[Event]:
     out = []
     for truth in truths:
+        if backfill:
+            day = cal.backfill_day(truth, start.year, start)
+            if day <= end:
+                out.append(Event(day, truth, "backfill"))
         ticks = (cal.rain_ticks(start, end) if truth in cal.RAIN_TRUTHS
                  else cal.temperature_ticks(start, end))
         # The replay starts with the fit on 2016 … start.year-1 in place, so only the
@@ -74,7 +85,7 @@ def events(start: date, end: date, truths) -> list[Event]:
         retrains = {d for d in retrains if start <= d <= end}
         out += [Event(d, truth, "tick") for d in ticks if d not in retrains]
         out += [Event(d, truth, "retrain") for d in retrains]
-    return sorted(out, key=lambda e: (e.day, e.truth))
+    return sorted(out, key=lambda e: (e.day, KIND_ORDER[e.kind], e.truth))
 
 
 # ── sandbox ─────────────────────────────────────────────────────────────────────────────
@@ -97,6 +108,14 @@ class Sandbox:
 
     def truth_dst(self, truth, year) -> Path:
         return self.home / "truth" / truth / "gridded" / TRUTHS[truth] / f"{year}.nc"
+
+    def link_full_truth(self, truth, year) -> None:
+        """A finished year's truth: a link to the real file, replacing any cut copy."""
+        dst = self.truth_dst(truth, year)
+        if dst.is_symlink() or dst.exists():
+            dst.unlink()
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.symlink_to(self.truth_src(truth, year))
 
     def link_truth(self, truth, years) -> None:
         for y in years:
@@ -216,6 +235,49 @@ def freeze(box, ev, win) -> Path:
     return dst
 
 
+def backfill(box, ev, win, models, leads, env, logs, n_jobs, state, timeline) -> None:
+    """The go-live backfill of one truth: score the year before the first test year with
+    its full truth and a fit on the years before it, then freeze it. Once per truth: it
+    leaves the truth's stamp alone apart from the frozen label."""
+    st = state.stamp(ev.truth)
+    if win.label in st.frozen:
+        print(f"{ev.day} {ev.truth} backfill: {win.test} frozen before, skipped")
+        return
+    if not box.truth_src(ev.truth, win.test).exists():
+        raise SystemExit(f"{ev.truth}: no {win.test} truth to backfill with")
+    t0 = time.time()
+    log = logs / f"{ev.day}_{ev.truth}_backfill.log"
+    box.link_truth(ev.truth, win.train)
+    box.link_full_truth(ev.truth, win.test)
+    with xr.open_dataset(box.truth_src(ev.truth, win.test)) as ds:
+        var = TRUTHS[ev.truth] if TRUTHS[ev.truth] in ds else list(ds.data_vars)[0]
+        last = last_valid_day(ds, var)
+        ndays = int(ds.sizes["time"]) if last is None else int(
+            (ds["time"].values.astype("datetime64[D]") <= np.datetime64(last)).sum())
+    timings = score(box, ev, win, models, leads, env, log, n_jobs)
+    frozen = freeze(box, ev, win)
+    st.frozen.append(win.label)
+    action = f"backfilled {win.test}; frozen under {frozen.relative_to(box.home)}"
+    row = {
+        "sim_date": ev.day.isoformat(), "event": ev.kind, "truth": ev.truth,
+        "variable": ev.variable, "window": win.label, "test_year": win.test,
+        "visible_to": last.isoformat() if last else "", "days_visible": ndays,
+        "action": action,
+        "calibrated": " ".join(timings["calibrated"]), "raw": " ".join(timings["raw"]),
+        "calibrate_min": round(timings["cal_s"] / 60, 2),
+        "score_min": round(timings["score_s"] / 60, 2), "refit_min": 0.0,
+        "wall_min": round((time.time() - t0) / 60, 2),
+        "idr_gb_peak": round(timings["idr_gb"], 2),
+        "sandbox_gb": round(box.disk_gb(), 2),
+        **headline(box, ev, models, leads[0], win.test),
+    }
+    append_row(timeline, row)
+    state.save()
+    state.write_status(ev.day, f"{ev.truth} backfill: {action}")
+    print(f"{ev.day} {ev.truth:7s} backfill {win.label}/test {win.test} days={ndays:3d}  "
+          f"{action}  ({row['wall_min']} min)", flush=True)
+
+
 # ── the replay ──────────────────────────────────────────────────────────────────────────
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -228,24 +290,32 @@ def main(argv=None) -> int:
     ap.add_argument("--source", default=str(REPO / "data"), help="real data root (read only)")
     ap.add_argument("--n-jobs", type=int, default=0, help="IDR workers (0: all cores)")
     ap.add_argument("--dry", action="store_true", help="list the events, run nothing")
+    ap.add_argument("--no-backfill", dest="backfill", action="store_false",
+                    help="skip the go-live backfill of the year before --start")
     a = ap.parse_args(argv)
 
     models = [m for m in a.models.split(",") if m]
     leads = [int(x) for x in a.leads.split(",") if x]
     truths = [t for t in a.truths.split(",") if t]
-    evs = events(a.start, a.end, truths)
+    evs = events(a.start, a.end, truths, a.backfill)
 
     if a.dry:
         for ev in evs:
             win = cal.window(ev.day, ev.truth)
-            year = win.test if ev.kind == "tick" else ev.day.year - 1
+            if ev.kind == "backfill":
+                win = cal.backfill_window(a.start.year)
+                year = win.test
+                what = f"backfill: score {year} on {win.label}, freeze"
+            else:
+                year = win.test if ev.kind == "tick" else ev.day.year - 1
+                what = (f"{win.label}/test {win.test}" if ev.kind == "tick" else
+                        f"rescore {year}, freeze, fit {win.label}")
             last = cal.visible(ev.truth, ev.day, year).last
-            what = (f"{win.label}/test {win.test}" if ev.kind == "tick" else
-                    f"rescore {year}, freeze, fit {win.label}")
             print(f"{ev.day}  {ev.day:%a}  {ev.truth:7s} {ev.kind:8s} {what}  "
                   f"visible {year}: {'-' if last is None else f'to {last}'}")
-        n = {k: sum(e.kind == k for e in evs) for k in ("tick", "retrain")}
-        print(f"{len(evs)} events: {n['tick']} ticks, {n['retrain']} retrains")
+        n = {k: sum(e.kind == k for e in evs) for k in KIND_ORDER}
+        print(f"{len(evs)} events: {n['backfill']} backfills, {n['tick']} ticks, "
+              f"{n['retrain']} retrains")
         return 0
 
     box = Sandbox(Path(a.root), Path(a.source))
@@ -262,10 +332,14 @@ def main(argv=None) -> int:
     timeline = box.ops / "timeline.csv"
 
     for ev in evs:
+        st = state.stamp(ev.truth)
+        if ev.kind == "backfill":
+            backfill(box, ev, cal.backfill_window(a.start.year), models, leads, env,
+                     logs, a.n_jobs, state, timeline)
+            continue
         if state.done(ev.truth, ev.day):
             print(f"{ev.day} {ev.truth} {ev.kind}: done before, skipped")
             continue
-        st = state.stamp(ev.truth)
         log = logs / f"{ev.day}_{ev.truth}_{ev.kind}.log"
         t0 = time.time()
         timings = {"cal_s": 0.0, "score_s": 0.0, "idr_gb": 0.0, "calibrated": [], "raw": []}

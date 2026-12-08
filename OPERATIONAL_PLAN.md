@@ -237,6 +237,44 @@ February 2027: March-December 2026 plus January 2027.
 - The dashboard says which windows the 12 months mix (e.g. "Mar 2026-Jan 2027: 10 months
   trained 2016-2025, 1 month trained 2016-2026").
 
+**The test set grows, the view does not.** The pipeline still scores calendar years: the
+test year Y grows as its truth lands (in the replay, rain went from 5 days on 6 Jan to 273
+by October). What changes is only which scored days the dashboard averages. The 12 months
+end at the last day with published truth, not at today: with IMERG Final ending on
+30 Sep 2025, rain's 12 months are Oct 2024-Sep 2025.
+
+**The go-live backfill (decided 8 Dec 2026).** On the first run there is no previous year
+scored yet, so the 12 months would hold only the first days of Y. So the first run of each
+truth also scores **Y-1 once, with a fit on 2016 … Y-2**, and freezes it under
+`train2016-{Y-2}/`. That is honest out-of-sample testing: the Y-1 forecasts are real
+archived runs and the fit never saw Y-1. It is the score the system would have produced
+had it run through Y-1, except that it uses the final truth. It runs once Y-1's December
+is published (CHIRTS: its Q4 date, 6 January). Only once: from the next January on, the
+previous year is the system's own real-time year, frozen at the retrain. Cost: one extra
+fit and scoring pass per truth (see "Result of the replay").
+
+**Built (8 Dec 2026, `feat/ops-simulation`).** The view is assembled at read time from
+what is on disk, never rescored (`verification/rolling.py`):
+- **mean scores** (CRPS, MAE, bias, SEEPS): each month from the year it belongs to, the
+  12-month mean weighted by each month's scored days. The summary files now store those
+  days (`month_days`); older files fall back to the month's calendar length. Checked on
+  the replay's 2025 rain MAE: equal to a direct run to float32 precision;
+- **ROC and cost-loss**: the by-region ROC counts already have a month axis, so a month is
+  taken from its year and summed. Exact; on the replay's 2025 files, identical to 2025;
+- **reliability**: the by-region counts have a day axis, so the days of both years are
+  joined. Each year bins probabilities into its own quantile bands, so the i-th point
+  groups the i-th band of each year. Still exact reliability points, with the bootstrap
+  over the joined days;
+- **not offered for correlations** (Pearson, Spearman): a year's per-cell correlation
+  cannot be rebuilt from monthly ones, so they stay per calendar year;
+- the dashboard: "Last 12 months" is the first and default choice of every year selector
+  (sidebar, overview, threshold pages), with a line saying which months come from which
+  year's scores. "All years" and the seasonal tab's multi-year blend use calendar years
+  only, since the 12 months overlap them;
+- the backfill is in the replay driver (`scripts/simulate_operational.py`, on by
+  default, `--no-backfill` to skip), with `calendar.backfill_window` and `backfill_day`.
+  The agency's runner (change A) does the same on its first run.
+
 Training years each model has for the 2026 test year (read from
 `data/tanzania/forecast/gridded/` on this Mac):
 
@@ -416,6 +454,8 @@ external disk.
   3. write `MANIFEST.sha256`, so the agency can check the copy (`shasum -c`).
 - **On the agency side**: `shasum -c MANIFEST.sha256`, then `fetch_country.sh --from
   <drive> --apply` (already exists), then `operational.sh` once. No `gcloud` is needed.
+  That first run includes the go-live backfill of the previous year, so the dashboard
+  opens on a full 12 months.
   The runner's catch-up starts from the last forecast on disk, so nothing between the
   seed's date and today is lost or downloaded twice.
 - **Repeating the handover** (a refreshed seed, or one the other way, from the agency to
@@ -650,6 +690,23 @@ lead day 1, rain against IMERG and Tmax against CHIRTS: 34 events, written to
   - Tmax (degC): CRPS 0.60 (GraphCast) and 0.73 (IFS) on the full year; raw bias -2.7
     and -2.1 (both models' daily max run cold against CHIRTS-ERA5), which the IDR removes.
 
+**The go-live backfill and the 12-month view (run 8 Dec 2026).** The replay now starts
+with the backfill: 2024 scored with a fit on 2016-2023 and frozen under
+`diagnostics_frozen/train2016-2023/`, IMERG on 1 Jan 2025 and CHIRTS on 6 Jan 2025 (when
+its Q4 2024 lands), each before that day's tick.
+- Time: **3.9 min (rain)** and **34 min (Tmax)**, 366 days each, `idr/` emptied after.
+  Disk: +276 MB of frozen scores.
+- 2024 scores, lead day 1, calibrated CRPS / raw bias: rain 1.96 / +0.42 (GraphCast) and
+  2.05 / +0.36 (IFS) mm/day; Tmax 0.63 / -2.75 and 0.76 / -1.92 degC.
+- The dashboard's last 12 months, calibrated CRPS: rain **Oct 2024-Sep 2025: 1.78
+  (GraphCast), 1.86 (IFS)** mm/day, between 2024 (1.96, 2.05) and Jan-Sep 2025 (1.72,
+  1.80); Tmax Jan-Dec 2025: 0.60 and 0.72 degC. The rain ROC counts of the 12 months
+  equal Oct-Dec 2024 plus Jan-Sep 2025 exactly.
+- The replay's 2025 files predate `month_days`, so their months are weighted by calendar
+  length; where a model misses days (IFS) the 12-month CRPS of a full year then differs
+  slightly from the year's own (Tmax 0.723 against 0.730). Files written from now on carry
+  the days and are exact.
+
 **Found and fixed by the replay:** a retrain took its years from the stored stamp, which
 the replay's start had set one year short for CHIRTS (its December 2024 lands on 6 Jan
 2025, after the 1 Jan start), so it rescored 2024 instead of 2025. The retrain now takes
@@ -680,7 +737,11 @@ PR #16 is merged)**
   - the dashboard opens on the **last 12 months** of scored days (built at read time
     from Y-1 and Y, each day under its own window), with full years and Y to date on
     request, and says which windows the 12 months mix; a threshold curve needs a minimum
-    number of events;
+    number of events. **Done 8 Dec 2026** (`verification/rolling.py`, the UI readers,
+    `month_days` in the summaries); still to do: the minimum-events rule and the window
+    label read from the files (the training years are not stored in them yet);
+  - the **go-live backfill**: the first run of each truth scores Y-1 with a fit on
+    2016 … Y-2 and freezes it. **Done in the replay driver**; to carry into the runner (A);
   - tests for the window arithmetic: in 2026, training 2016-2025 and test 2026; before
     the final December lands, still 2016-2024 / 2025; FGN (2022-2025) calibrated in
     2026; a model with 2 training years scored raw; the 12-month view in February 2027
@@ -762,6 +823,8 @@ PR #16 is merged)**
     5. look at it in the dashboard;
     6. **done 8 Dec 2026** ("Result of the replay"). Write up what it showed here: cadence, final replacing preliminary, the retrain
        and the freeze, time and disk per tick.
+    7. **done 8 Dec 2026:** the 12-month view and the go-live backfill, built and run on
+       the replay (2024 backfilled for both truths).
 0c. Write `scripts/check_machine.sh` and run it on this Mac, measuring one day per model
     for download volume, time and peak RAM. Put the requirements table in the docs.
 1. Release dates of CHIRPS, IMERG and CHIRTS: **done** (see "When CHIRPS, IMERG and
@@ -791,7 +854,9 @@ PR #16 is merged)**
   - the final 2025 scores match a direct run on the full 2025 truth (training
     2016-2024), to rounding;
   - `idr/` is empty after every tick, and `data/tanzania/diagnostics` is untouched;
-  - a second run of a finished simulation does nothing new.
+  - a second run of a finished simulation does nothing new;
+  - the backfill freezes the year before the start under its own window, and the
+    dashboard's last 12 months then hold 12 months.
 - `python -m pytest tests/` passes in both repos.
 - Running the runner twice in a row: the second run does nothing except log "no new
   forecasts, no new truth".
