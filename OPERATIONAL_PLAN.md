@@ -307,8 +307,7 @@ min_train_years = 3
 - `run_pipeline.sh` derives the years from the date and the latest final December of each
   truth, so nothing is edited by hand at the turn of the year.
 - This replaces the fixed `TRAIN_YEARS` / `LAST_TRAIN_YEAR`.
-- A country with no `[windows]` keeps today's fixed 2016-2021 rule (Senegal, Sierra
-  Leone, Kenya and Rwanda are unchanged).
+- Without a `[windows]` section, the fixed 2016-2021 rule applies.
 
 ### Still open for the team
 1. The minimum of 3 training years before a model with gaps is calibrated? (Proposed:
@@ -442,7 +441,7 @@ external disk.
 
   About 31 GB with Tmin. No `idr/` or `diagnostics/`: the agency computes those itself.
 - **Software on the same disk**: both repos at pinned commits, and the conda environment
-  or the Docker image (`bash docker/run.sh save`). Installing then needs no access to us.
+  (conda, packed). Installing then needs no access to us.
 - **Carrier**: a flash disk or an external disk only. On the Tanzania page, step 7 (copy
   from a pen drive) is the agency's path. Step 7b (download from the bucket) is marked as
   being for our own machines.

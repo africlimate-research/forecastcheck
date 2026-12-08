@@ -98,19 +98,26 @@ def test_imerg_day_is_cut_to_our_cells_in_mm_per_hour(tmp_path, template):
     assert not list((tmp_path / "w").glob("*"))              # nothing left behind
 
 
+def _geotiff(path, a, west, north, step):
+    """A float GeoTIFF with the grid tags CHC writes (Pillow, no GDAL)."""
+    from PIL import Image, TiffImagePlugin
+    ifd = TiffImagePlugin.ImageFileDirectory_v2()
+    ifd[33550] = (step, step, 0.0)
+    ifd.tagtype[33550] = 12                                  # DOUBLE
+    ifd[33922] = (0.0, 0.0, 0.0, west, north, 0.0)
+    ifd.tagtype[33922] = 12
+    Image.fromarray(a.astype(np.float32), mode="F").save(path, tiffinfo=ifd,
+                                                          compression="tiff_lzw")
+
+
 def test_chirts_day_reads_the_tif_and_masks_the_sea(tmp_path):
-    rasterio = pytest.importorskip("rasterio")
-    from rasterio.transform import from_origin
     lat = np.round(np.arange(-1.975, -1.70, 0.05), 3)
     lon = np.round(np.arange(30.025, 30.30, 0.05), 3)
     tpl = fetch.Template("temperature_2m", lat, lon, {}, {}, {}, {})
-    a = np.full((40, 40), 25.0, np.float32)                  # 0.05 deg, top-left 0N 29E
-    a[:, 0] = -9999.0
+    a = np.full((60, 60), 25.0, np.float32)                  # 0.05 deg, top-left 0N 29E
+    a[:, 0] = -9999.0                                        # sea, outside our cells
     tif = tmp_path / "day.tif"
-    with rasterio.open(tif, "w", driver="GTiff", width=40, height=40, count=1,
-                       dtype="float32", crs="EPSG:4326",
-                       transform=from_origin(29.0, 0.0, 0.05, 0.05)) as dst:
-        dst.write(a, 1)
+    _geotiff(tif, a, 29.0, 0.0, 0.05)
 
     class Tif(FakeHTTP):
         def get(self, url, timeout=None):
@@ -118,14 +125,12 @@ def test_chirts_day_reads_the_tif_and_masks_the_sea(tmp_path):
     v = fetch.Fetcher(tmp_path / "w", Tif(tmp_path, [])).chirts_day(date(2025, 1, 1), tpl)
     assert v.shape == (len(lat), len(lon)) and np.all(v == 25.0)
 
-    with rasterio.open(tif, "r+") as dst:                    # sea under one of our cells
-        b = dst.read(1)
-        row = int(round((0.0 - lat[0]) / 0.05 - 0.5))
-        col = int(round((lon[0] - 29.0) / 0.05 - 0.5))
-        b[row, col] = -9999.0
-        dst.write(b, 1)
+    row = int(round((0.0 - lat[-1]) / 0.05 - 0.5))           # the cell of (lat[-1], lon[0])
+    col = int(round((lon[0] - 29.0) / 0.05 - 0.5))
+    a[row, col] = -9999.0
+    _geotiff(tif, a, 29.0, 0.0, 0.05)
     v = fetch.Fetcher(tmp_path / "w", Tif(tmp_path, [])).chirts_day(date(2025, 1, 1), tpl)
-    assert np.isnan(v[0, 0]) and np.isfinite(v).sum() == v.size - 1
+    assert np.isnan(v[-1, 0]) and np.isfinite(v).sum() == v.size - 1
 
 
 # ── the year's file ─────────────────────────────────────────────────────────────────────

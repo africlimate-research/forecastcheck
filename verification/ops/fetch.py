@@ -133,6 +133,32 @@ def _cut(da: xr.DataArray, tpl: Template) -> np.ndarray:
     return out.transpose("lat", "lon").values.astype(np.float32)
 
 
+def read_geotiff(path: Path, tpl: Template) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The part of a north-up, single-band float GeoTIFF that covers the template's cells:
+    (values, cell-centre lat, cell-centre lon). Read with Pillow and the GeoTIFF grid
+    tags (ModelTiepoint, ModelPixelScale), not GDAL: rasterio's pip wheel carries its own
+    GDAL, which crashes next to the conda one geopandas loads."""
+    from PIL import Image
+    Image.MAX_IMAGE_PIXELS = None                     # a global 0.05 deg grid is 18.7 Mpx
+    with Image.open(path) as im:
+        tie = im.tag_v2.get(33922)                    # (i, j, k, x, y, z): pixel (i, j) at x, y
+        scale = im.tag_v2.get(33550)                  # (dx, dy, dz)
+        if not tie or not scale:
+            raise ValueError(f"{path}: no GeoTIFF grid tags")
+        x0 = tie[3] - tie[0] * scale[0]               # west edge of column 0
+        y0 = tie[4] + tie[1] * scale[1]               # north edge of row 0
+        dx, dy = float(scale[0]), float(scale[1])
+        half = dx / 2
+        c0 = max(int(np.floor((tpl.lon.min() - half - x0) / dx)), 0)
+        c1 = min(int(np.ceil((tpl.lon.max() + half - x0) / dx)), im.size[0])
+        r0 = max(int(np.floor((y0 - tpl.lat.max() - half) / dy)), 0)
+        r1 = min(int(np.ceil((y0 - tpl.lat.min() + half) / dy)), im.size[1])
+        a = np.asarray(im.crop((c0, r0, c1, r1)), dtype=np.float32).copy()
+    lat = y0 - dy * (np.arange(r0, r1) + 0.5)
+    lon = x0 + dx * (np.arange(c0, c1) + 0.5)
+    return a, lat, lon
+
+
 class Fetcher:
     """Downloads single days. ``http`` is anything with ``get(url, timeout=…)``."""
 
@@ -196,8 +222,6 @@ class Fetcher:
     # CHIRTS-ERA5
     def chirts_day(self, day: date, tpl: Template) -> np.ndarray:
         """One day of CHIRTS-ERA5 Tmax on the template's cells, in deg C."""
-        import rasterio
-        from rasterio.windows import from_bounds
         url = CHIRTS_URL.format(y=day.year, m=day.month, d=day.day)
         r = _get(self.http, url)
         self.bytes += len(r.content)
@@ -205,19 +229,10 @@ class Fetcher:
         tmp = self.workdir / f"dl_{os.getpid()}.tif"
         tmp.write_bytes(r.content)
         try:
-            with rasterio.open(tmp) as src:
-                half = abs(src.transform.a)
-                w = from_bounds(tpl.lon.min() - half, tpl.lat.min() - half,
-                                tpl.lon.max() + half, tpl.lat.max() + half,
-                                src.transform).round_offsets().round_lengths()
-                a = src.read(1, window=w, boundless=True,
-                             fill_value=CHIRTS_NODATA).astype(np.float32)
-                tr = src.window_transform(w)
+            a, lat, lon = read_geotiff(tmp, tpl)
         finally:
             tmp.unlink(missing_ok=True)
         a[a <= CHIRTS_NODATA + 1] = np.nan
-        lat = tr.f + tr.e * (np.arange(a.shape[0]) + 0.5)
-        lon = tr.c + tr.a * (np.arange(a.shape[1]) + 0.5)
         return _cut(xr.DataArray(a, dims=("lat", "lon"),
                                  coords={"lat": lat, "lon": lon}), tpl)
 
