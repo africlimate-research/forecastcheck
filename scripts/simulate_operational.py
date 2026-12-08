@@ -252,9 +252,9 @@ def main(argv=None) -> int:
     box.build()
     state = State(box.ops)
     for t in truths:                       # the replay starts with the 2016 … Y-1 fit in place
-        st = state.stamp(t)
-        if st.train_end is None:
-            st.train_end = cal.window(a.start, t).train[-1]
+        st = state.stamp(t)                # (Y = the start year, whatever the truth's
+        if st.train_end is None:           #  December publication date: see events())
+            st.train_end = a.start.year - 1
     env = {**os.environ, "VERIFICATION_DATA_ROOT": str(box.root),
            "VERIFICATION_COUNTRY": "Tanzania"}
     logs = box.ops / "logs"
@@ -274,7 +274,10 @@ def main(argv=None) -> int:
         if ev.kind == "tick":
             win = cal.window(ev.day, ev.truth)
         else:                                   # rescore the finished year with its old fit
-            win = cal.Window(tuple(range(cal.TRAIN_START, st.train_end + 1)), st.train_end + 1)
+            win = cal.retrain_window(ev.day)
+            if st.train_end != win.train[-1]:
+                raise SystemExit(f"{ev.truth}: the stamp says the fit ends in {st.train_end}, "
+                                 f"the {ev.day} retrain expects {win.train[-1]}")
         box.link_truth(ev.truth, win.train)
         last = cal.visible(ev.truth, ev.day, win.test).last
         written, ndays = (box.write_cut_truth(ev.truth, win.test, last)

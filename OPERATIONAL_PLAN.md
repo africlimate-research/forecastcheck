@@ -614,6 +614,49 @@ throwaway:
   - FGN calibrated on 2022-2024 (3 years, the minimum) for rain and Tmax;
   - a truncated truth holds exactly the days available on its date.
 
+### Result of the replay (run 7-8 Dec 2026)
+`scripts/simulate_operational.py` replayed 1 Jan 2025 - 20 Jan 2026 for GraphCast and IFS,
+lead day 1, rain against IMERG and Tmax against CHIRTS: 34 events, written to
+`data_sim/tanzania/ops/timeline.csv`. What it showed:
+
+- **The cadence works.** The rain truth grew by 14 days at every rain tick (5, 19, 33 …
+  271, 273 days); the Tmax truth by a quarter at each temperature tick (90, 181, 273,
+  365). An event before any truth is published (6 Jan 2025, CHIRTS) says so and runs
+  nothing.
+- **"Nothing new, nothing done."** From 27 Oct 2025 the rain ticks found no new IMERG
+  (V07B Final stops on 30 Sep 2025) and ran nothing, in 0 s. A second run of the replay
+  skipped every event (the stamps say they are done).
+- **The yearly retrain works, per truth, on its own date**: IMERG on 1 Jan 2026, CHIRTS on
+  6 Jan. Each rescored 2025 with its full truth on the old fit (2016-2024), froze the
+  scores under `diagnostics_frozen/train2016-2024/`, then fitted 2016-2025. The window
+  moved to test 2026 the same day; with no 2026 data here, the January 2026 ticks say so.
+- **Frozen scores are the real ones**: the frozen 2025 rain CRPS equals a direct run on the
+  full 2025 truth outside the replay (annual CRPS identical to the last digit).
+- **`idr/` never stays**: empty after every event. The peak during an event was 1.4 GB for
+  rain and 4.6 GB for the Tmax retrain (two models). The sandbox ended at 0.6 GB.
+  `data/tanzania/diagnostics` was not touched.
+- **Time per event** (14 cores, two models, one lead): a rain tick 2.6-3.8 min (it grows
+  with the test days); a Tmax tick 26-34 min; the IMERG retrain 7 min (refit 3.3 min); the
+  CHIRTS retrain 76 min (refit 39 min). About **4 h of compute** for the whole year. The
+  July Tmax tick shows 427 min because the Mac slept for 6.5 h on a flat battery: a real
+  runner needs mains power and sleep disabled.
+- **Refitting dominates**: in a Tmax tick ~95 % of the time is the IDR fit on 2016-2024,
+  the same fit every quarter. Change M (save the fit at the retrain, apply it at each
+  tick) removes it.
+- **Scores through 2025**, lead day 1, calibrated CRPS / raw bias:
+  - rain (mm/day): noisy on the first weeks (CRPS 2.0-3.0 on 5-90 days), settling at
+    1.72 (GraphCast) and 1.80 (IFS) on Jan-Sep; bias +0.2 to +0.25. That noise is why
+    the dashboard opens on the last 12 months;
+  - Tmax (degC): CRPS 0.60 (GraphCast) and 0.73 (IFS) on the full year; raw bias -2.7
+    and -2.1 (both models' daily max run cold against CHIRTS-ERA5), which the IDR removes.
+
+**Found and fixed by the replay:** a retrain took its years from the stored stamp, which
+the replay's start had set one year short for CHIRTS (its December 2024 lands on 6 Jan
+2025, after the 1 Jan start), so it rescored 2024 instead of 2025. The retrain now takes
+its years from its own date (`calendar.retrain_window`) and stops if the stamp disagrees;
+a test covers it. A truth year cut short is written with only its published months (9
+for IMERG 2025, not 12 with three empty).
+
 ## Code changes
 **ForecastCheck (`feat/operational`, branched from `feat/tanzania` or from `main` once
 PR #16 is merged)**
@@ -717,7 +760,7 @@ PR #16 is merged)**
        before starting it;
     4. run the full replay in the background, logs in `data_sim/tanzania/ops/logs/`;
     5. look at it in the dashboard;
-    6. write up what it showed here: cadence, final replacing preliminary, the retrain
+    6. **done 8 Dec 2026** ("Result of the replay"). Write up what it showed here: cadence, final replacing preliminary, the retrain
        and the freeze, time and disk per tick.
 0c. Write `scripts/check_machine.sh` and run it on this Mac, measuring one day per model
     for download volume, time and peak RAM. Put the requirements table in the docs.

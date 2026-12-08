@@ -96,6 +96,15 @@ def test_each_truth_retrains_on_its_own_date():
     assert not cal.retrain_due(date(2026, 1, 5), "chirts", 2024)
 
 
+def test_a_january_retrain_closes_the_previous_year():
+    for truth in ("imerg", "chirps", "chirts"):
+        day = cal.december_published(truth, 2025)
+        w = cal.retrain_window(day)
+        assert (w.train[0], w.train[-1], w.test) == (2016, 2024, 2025)
+        # and the window the runner moves to that day is one year on
+        assert cal.window(day, truth).train[-1] == 2025
+
+
 def test_fgn_has_three_training_years_for_2025_and_is_calibrated():
     fgn_years = [2022, 2023, 2024, 2025]
     assert cal.calibrated(fgn_years, cal.window(date(2025, 6, 1), "chirts").train)

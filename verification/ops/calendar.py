@@ -183,6 +183,13 @@ def window(today: date, truth: str, train_start: int = TRAIN_START) -> Window:
     return Window(tuple(range(train_start, y)), y)
 
 
+def retrain_window(today: date, train_start: int = TRAIN_START) -> Window:
+    """The window a January retrain closes: training … Y-2 and test Y-1, Y = today.year.
+    Taken from the date, never from a stored stamp, so a wrong stamp cannot move it."""
+    y = today.year - 1
+    return Window(tuple(range(train_start, y)), y)
+
+
 def retrain_due(today: date, truth: str, last_train_end: int | None) -> bool:
     """True when the window has moved past the last fit's final training year."""
     return last_train_end is not None and window(today, truth).train[-1] > last_train_end
