@@ -172,14 +172,6 @@ instead of the bucket. Everything else on this page stays the same.
    re-run the same command. The pen drive is only read, never changed. If the drive was
    last written by a Mac, its hidden `._` files are skipped.
 
-4. Check, then eject the drive (Finder or your file manager, or the command):
-
-   ```bash
-   du -sh data/tanzania                       # ~24 GB with every model
-   diskutil eject /Volumes/<NAME>             # macOS
-   udisksctl unmount -b /dev/<device>         # Linux (or eject it in the file manager)
-   ```
-
 Fetching from a pen drive needs no `gcloud` login. The conda environment (step 3) still
 needs the internet once, to download its packages.
 
