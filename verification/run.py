@@ -326,9 +326,9 @@ def main():
     ap.add_argument("--is-station", action="store_true",
                     help="verify against gauge stations instead of the gridded product")
     ap.add_argument("--product", default=None, metavar="PRODUCT",
-                    help="observational product to verify against: a public one (chirts, "
-                         "era5, chirps) or any truth folder this country holds, e.g. "
-                         "your own national data (default: the deployment's truth_product). Selects which truth/ and idr/ "
+                    help="observational product to verify against: a public one (imerg, "
+                         "chirts) or any truth folder this country holds (default: the "
+                         "deployment's truth_product). Selects which truth/ and idr/ "
                          "trees are read AND the product segment written into the "
                          "diagnostics path, so scoring a country against a second "
                          "product never overwrites the first.")

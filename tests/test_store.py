@@ -613,11 +613,11 @@ def _run():
 
 
 def test_p8_a_product_held_on_disk_is_usable_without_being_named():
-    """An agency's own data — say rain gauges in truth/natgauges/ — is a product.
+    """A truth folder held on disk — say truth/natgauges/ — is a product.
 
-    It cannot be published, so it is never listed in PRODUCTS: holding it on disk is
-    enough. A name the country does not hold, and this build does not know, is a typo
-    and still fails, naming what the country does hold.
+    It need not be listed in PRODUCTS: holding it on disk is enough. A name the country
+    does not hold, and this build does not know, is a typo and still fails, naming what
+    the country does hold.
     """
     from verification.store import PRODUCTS, STATION, require_unambiguous_product
 

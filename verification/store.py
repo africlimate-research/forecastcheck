@@ -90,8 +90,7 @@ class TruthProduct:
 
 #: The public truth products this build knows by name (for their display label). It is
 #: NOT the list of products a run may use: any truth folder a country holds on disk is a
-#: product too (:meth:`CountryStore._check_product`), so an agency's own national data —
-#: a gauge-corrected grid, its rain gauges — works without being named here.
+#: product too (:meth:`CountryStore._check_product`), without being named here.
 PRODUCTS: dict[str, TruthProduct] = {
     "chirts": TruthProduct(name="chirts", label="CHIRTS"),   # CHC gridded temperature
     # ECMWF's reanalysis: a model product, not an observation. Verifying against it
@@ -816,10 +815,9 @@ class CountryStore:
     def _check_product(self, product: str) -> None:
         """A product is usable if this build knows it by name or this country holds it.
 
-        The second half lets an agency verify against data that cannot be published (its
-        own gauges, a gauge-corrected national grid): copied into ``truth/{name}/``, it is
-        a product, and nothing about it has to appear in this repository. A name that is
-        neither is a typo, and fails here rather than as missing files minutes later.
+        Any folder under ``truth/{name}/`` is a product, without appearing in this
+        repository. A name that is neither is a typo, and fails here rather than as
+        missing files minutes later.
         """
         if product in PRODUCTS or product in self.products():
             return

@@ -272,9 +272,8 @@ def main(argv=None) -> int:
     p.add_argument("--n-jobs", type=int, default=-1, help="joblib workers (-1 = all cores)")
     p.add_argument("--product", default=None, metavar="PRODUCT",
                    help="observational product to calibrate against: a public one "
-                        "(chirts, era5, chirps) or any truth folder this country holds, "
-                        "e.g. your own national data (default: the deployment's "
-                        "truth_product). Selects the truth/ tree read AND "
+                        "(imerg, chirts) or any truth folder this country holds "
+                        "(default: the deployment's truth_product). Selects the truth/ tree read AND "
                         "the idr/ tree written, so a second product's calibration is a "
                         "separate model rather than an overwrite of the first.")
     args = p.parse_args(argv)

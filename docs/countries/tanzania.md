@@ -184,9 +184,6 @@ gcloud storage rsync -r gs://africlimate-verification/TMA-local-engine \
     /Volumes/<NAME>/TMA-local-engine
 ```
 
-The same `--from` also adds TMA's own data (rain gauges, a gauge-corrected grid) kept on a
-local disk: see the README, "Using your own national data".
-
 ### 8. Run the pipeline
 
 ```bash

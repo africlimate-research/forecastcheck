@@ -18,10 +18,8 @@
 #
 # {SOURCE} is the country file's `data_source` (deployments/{name}.toml), or a local copy
 # of a country folder passed with --from (a USB drive, a shared disk). The source is only
-# ever read, and a --from copy is ADDED to what is already in data/: your own national data
-# (rain gauges, a gauge-corrected grid), kept on a local disk because it cannot be
-# published, completes what the bucket gave. Three renames happen on the way in, none of
-# which touches a file's contents:
+# ever read, and a --from copy is ADDED to what is already in data/. Three renames happen
+# on the way in, none of which touches a file's contents:
 #   temperature_2m_max -> temperature_max   (the bucket uses the harmoniser's names)
 #   raw/               -> forecast/
 #   CHIRTS             -> chirts            (path segments are lowercase)
@@ -46,8 +44,7 @@
 #         ./scripts/fetch_country.sh --apply
 #         ./scripts/fetch_country.sh --apply --with-aifs
 #         ./scripts/fetch_country.sh --apply --with-aifs --with-fgn
-#         ./scripts/fetch_country.sh --from /path/to/SEN-local-engine --apply
-#         ./scripts/fetch_country.sh --from /media/$USER/USB/<folder> --apply   # your own data
+#         ./scripts/fetch_country.sh --from /media/$USER/USB/TMA-local-engine --apply
 set -euo pipefail
 
 usage="usage: fetch_country.sh [--apply] [--with-aifs] [--with-fgn] [--from DIR]"
@@ -176,9 +173,8 @@ check_arrived() {   # check_arrived <source folder> <destination folder> <path r
 listed() { grep -qx "$1" <<< "$2"; }   # listed <name> <newline-separated list>
 
 # Two shapes: gridded (a grid of cells) and station (a list of gauges). A source may hold
-# forecasts without truth or truth without forecasts for a shape — a local folder of
-# national data added to what the bucket already gave — so both raw/ and target/ are
-# walked, each for whatever it holds.
+# forecasts without truth or truth without forecasts for a shape, so both raw/ and
+# target/ are walked, each for whatever it holds.
 for shape in gridded station; do
   in_raw=""; in_target=""
   listed "$shape" "$raw_shapes" && in_raw=1
