@@ -21,15 +21,13 @@
 
 # ═════════════════════════════════════════════════════════════════════════ Tanzania
 # Three variables, from TMA's folder (GraphCast, IFS, AIFS single and ensemble): rainfall
-# (mm/day) against IMERG (0.1°), Tmax and Tmin (degC) against CHIRTS-ERA5 (0.05°). Rungs checked on 2020 inside Tanzania:
+# (mm/day) against IMERG (0.1°), Tmax (degC) against CHIRTS-ERA5 (0.05°). Rungs checked on 2020 inside Tanzania:
 #   rain  1 mm on 32 % of IMERG cell-days, 60 mm on 0.35 % (7,935 cells; CHIRPS: 26 %, 0.3 %)
-#   Tmax and Tmin on the 30,817 CHIRTS cells:
+#   Tmax on the 30,817 CHIRTS cells:
 #   Tmax  30 degC on 40 %, 35 degC on 0.6 % (36 degC: 0.09 %, too rare for a district)
-#   Tmin  warm nights: 20 degC on 48 %, 26 degC on ~5 % (CHIRTS-ERA5 nights run warm)
 [Tanzania.thresholds]
 precipitation   = [1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60]
 temperature_max = [30, 31, 32, 33, 34, 35]
-temperature_min = [20, 22, 24, 26]
 
 
 # Elevation strata, in metres, half-open [low, high). Use [low, "inf"] for the top band.

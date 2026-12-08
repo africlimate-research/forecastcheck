@@ -231,11 +231,11 @@ def direction_note(metric_key: str) -> str:
 # ── Units per variable *kind* (the engine fact: precip is a flux, temp °C) ─
 # Keyed by the kind FilterState carries (viz.runs.kind_of output), so
 # existing consumers' ``VARIABLE_UNITS.get(f.variable)`` keeps working.
-VARIABLE_UNITS: dict[str, str] = {"precip": "mm/hr", "Tmax": "°C", "Tmin": "°C"}
+VARIABLE_UNITS: dict[str, str] = {"precip": "mm/hr", "Tmax": "°C"}
 
 # ── Token → display label maps (presentation only) ────────────────────────
 _VARIABLE_LABELS: dict[str, str] = {
-    "precip": "Rainfall", "Tmax": "Temperature (MAX)", "Tmin": "Temperature (MIN)",
+    "precip": "Rainfall", "Tmax": "Temperature (MAX)",
 }
 _FORECAST_LABELS: dict[str, str] = {
     "graphcast": "GraphCast", "ifs": "IFS",

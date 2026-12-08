@@ -457,16 +457,13 @@ def test_raw_deterministic_temperature_variable_aware():
     import pandas as pd
     import verification.diagnostics as d
 
-    # routing: the forecast tree is keyed by the TARGET VARIABLE, and max/min are
-    # separate trees holding the same in-file name — so the path segment is the only
-    # thing that says which reduction a file holds. It carries no product segment:
+    # routing: the forecast tree is keyed by the TARGET VARIABLE: the file holds
+    # temperature_2m, and the path segment says it is the daily maximum. It carries no product segment:
     # a forecast is scored against every product a country has, not stored per product.
     assert str(d.model_fc_root("graphcast", 2022, "temperature_max", raw=True)).endswith(
         "forecast/gridded/temperature_max/2022/graphcast")
-    assert str(d.model_fc_root("graphcast", 2022, "temperature_min", raw=True)).endswith(
-        "forecast/gridded/temperature_min/2022/graphcast")
     assert d._VARIABLE["temperature_max"]["raw_fc_var"] == "temperature_2m"
-    assert d._VARIABLE["temperature_min"]["raw_fc_var"] == "temperature_2m"
+    assert "temperature_min" not in d._VARIABLE                  # rain and Tmax only
 
     tmp = Path(tempfile.mkdtemp()); fc_root = tmp / "fc"; fc_root.mkdir()
     ftime = pd.date_range("2022-01-01", periods=5, freq="D")

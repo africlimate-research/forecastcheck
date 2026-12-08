@@ -14,7 +14,7 @@
 #   ./scripts/run_pipeline.sh                         quick: 2022, days 1 and 3
 #   ./scripts/run_pipeline.sh --year 2024             the same slice, another test year
 #   ./scripts/run_pipeline.sh --year 2025 --leads 1,3,5,7
-#   ./scripts/run_pipeline.sh --variable temperature_min --product era5
+#   ./scripts/run_pipeline.sh --variable temperature_max
 #   ./scripts/run_pipeline.sh --full                  everything
 #
 # Training is ONE rule for every model: the years 2016-2021. Each model trains
@@ -33,7 +33,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --year)     YEARS="${2:?--year needs a year, e.g. 2024}"; shift ;;
     --leads)    LEADS="${2:?--leads needs lead days, e.g. 1,3}"; shift ;;
-    --variable) VARIABLE="${2:?--variable needs a name, e.g. temperature_min}"; shift ;;
+    --variable) VARIABLE="${2:?--variable needs a name, e.g. temperature_max}"; shift ;;
     --product)  PRODUCT="${2:?--product needs a truth, e.g. era5}"; shift ;;
     --full)     FULL=1 ;;
     -h|--help)  echo "$usage"; exit 0 ;;
@@ -55,15 +55,12 @@ data_source=$(sed -n 3p <<< "$resolved")
 
 die() { echo "!! $*" >&2; exit 2; }
 
-# The country's study: the variables it verifies (--full runs them all), what the quick
-# slice keeps, and optional variables that run only when asked for with --variable.
-optional_variables=""
+# The country's study: the variables it verifies (--full runs them all) and what the
+# quick slice keeps.
 case "$country" in
   tanzania)
     # Rainfall against IMERG and Tmax against CHIRTS, in the quick slice and in --full.
-    # Tmin (CHIRTS) is not a default: it runs only with --variable temperature_min.
     all_variables="precipitation temperature_max"
-    optional_variables="temperature_min"
     quick_variables="precipitation temperature_max"; quick_product="" ;;   # each its own truth
   africa) die "no country selected: write one to .deployment first, echo tanzania > .deployment" ;;
   *)      die "no pipeline is written for '$country' yet: run the steps from its page in docs/countries/" ;;
@@ -77,9 +74,9 @@ else
   VARIABLES="${VARIABLE:-$quick_variables}"; PRODUCT_FILTER="${PRODUCT:-$quick_product}"
 fi
 for v in $VARIABLES; do
-  case " $all_variables $optional_variables " in
+  case " $all_variables " in
     *" $v "*) ;;
-    *) die "'$v' is not studied for $country (its variables: $all_variables${optional_variables:+, and on request: $optional_variables})" ;;
+    *) die "'$v' is not studied for $country (its variables: $all_variables)" ;;
   esac
 done
 years=(${YEARS//,/ })
@@ -104,8 +101,7 @@ truths() {
 # The models with forecasts on disk for one shape and variable, in a fixed order:
 # GraphCast, IFS, AIFS (single and ensemble, from fetch_country.sh --with-aifs), then FGN
 # (--with-fgn). Each model is scored on the years it has; a year or lead it lacks is
-# skipped with a note, not fatal. Countries differ: Tanzania has every model for rainfall
-# and Tmax, but only GraphCast and IFS for Tmin.
+# skipped with a note, not fatal.
 models_on_disk() {   # models_on_disk <shape> <variable>
   local m
   for m in graphcast ifs aifs_single aifs_ens fgn; do

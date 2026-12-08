@@ -7,7 +7,7 @@ module replaces that with a faceted view over the *discovered* summaries
 offer combinations that exist on disk.
 
 MenuIndex deals in engine tokens (forecast / target / metric / year) plus a
-derived variable *kind* (``precip`` / ``Tmax`` / ``Tmin``). Pretty labels,
+derived variable *kind* (``precip`` / ``Tmax``). Pretty labels,
 units, and colors stay in the frontend, keyed off these tokens.
 """
 from __future__ import annotations
@@ -37,7 +37,7 @@ class MenuIndex:
         """Build from a SummarySet-style index, adding a ``variable`` column.
 
         ``variable`` is the display-kind of ``native_var`` (precip / Tmax /
-        Tmin / unknown) — the axis the sidebar groups by.
+        unknown) — the axis the sidebar groups by.
         """
         df = index.copy()
         if df.empty:

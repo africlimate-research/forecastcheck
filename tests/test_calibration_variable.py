@@ -49,8 +49,7 @@ def test_temperature_spec_disables_precip_assumptions():
     # The spec therefore carries the in-file name only; the tree is keyed by the
     # variable's own name, and the path fragments that used to live here are gone.
     assert s["fc_var"] == "temperature_2m" and s["obs_var"] == "temp"
-    tmin = _VARIABLE_SPEC["temperature_min"]
-    assert tmin["fc_var"] == "temperature_2m" and tmin["obs_var"] == "temp"
+    assert set(_VARIABLE_SPEC) == {"precipitation", "temperature_max"}   # rain and Tmax only
     assert "fc_subdir" not in s and "obs_subdir" not in s and "obs_prefix" not in s
 
 

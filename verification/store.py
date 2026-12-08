@@ -351,11 +351,6 @@ VARIABLES: dict[str, VariableSpec] = {
         name="temperature_max", obs_var="temp", to_rate=False,
         raw_fc_var="temperature_2m", raw_units="°C",
         exceedance=(37, 38, 39, 40), exceedance_units="degC"),
-    # No exceedance thresholds, deliberately: warm-night exceedance tracks cloud cover
-    # more than heat. Tmin keeps crps and the deterministic metrics.
-    "temperature_min": VariableSpec(
-        name="temperature_min", obs_var="temp", to_rate=False,
-        raw_fc_var="temperature_2m", raw_units="°C"),
 }
 
 

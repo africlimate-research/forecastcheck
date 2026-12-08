@@ -111,7 +111,7 @@ def _parse_thresholds(country: str, table) -> dict[str, tuple[float, ...]]:
         if not isinstance(values, list):
             _fail(f"{where}: expected a list, got {values!r}")
         # An EMPTY list is meaningful and allowed: it turns the threshold metrics off for
-        # that variable, which is how temperature_min is configured out of a heat study.
+        # that variable, which is how a variable's curves are switched off.
         nums = tuple(_scalar(v, where) for v in values)
         if len(set(nums)) != len(nums):
             _fail(f"{where}: duplicate values in {list(nums)}")

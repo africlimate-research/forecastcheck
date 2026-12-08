@@ -34,12 +34,10 @@ _INDEX_COLUMNS = (*RUN_KEYS, "leads", "target_kind")
 
 
 def kind_of(native_var: str) -> str:
-    """Map a native variable name to its display kind: Tmax / Tmin / precip / unknown."""
+    """Map a native variable name to its display kind: Tmax / precip / unknown."""
     n = native_var.lower()
     if "tmax" in n or "temperature_max" in n or n.endswith("_max"):
         return "Tmax"
-    if "tmin" in n or "temperature_min" in n or n.endswith("_min"):
-        return "Tmin"
     if "precip" in n or n in ("tp", "rfe", "rfe_merged"):
         return "precip"
     return "unknown"

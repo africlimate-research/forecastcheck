@@ -7,7 +7,7 @@ quantiles (+ exceedance probabilities where the variable defines thresholds) int
 
 Pipeline stage: harmonise → **calibrate (this)** → verify → dashboard.
 
-One ``--variable`` drives precipitation, temperature_max or temperature_min from a
+One ``--variable`` drives precipitation or temperature_max from a
 single spec table — the IDR engine is variable-agnostic; only the I/O, units,
 wet-day filter, and exceedance thresholds differ:
 
@@ -25,13 +25,6 @@ runs for any onboarded agency without editing paths here. Per variable, what dif
     out      : calibrated gridded `temperature_max`
                crps,q5,q50,q95,q99,pit (degC) + p_exceed over the hot-day
                thresholds in config/verification.toml (degC)
-  temperature_min:
-    forecast : raw gridded `temperature_2m_min`  var 'temperature_2m'
-               (the daily-MIN reduction of 2m temperature — a separate tree from the
-                daily-max one above, but the variable inside is still temperature_2m)
-    obs      : gridded truth                 var 'temp' (°C)
-    out      : calibrated gridded `temperature_min`
-               crps,q5,q50,q95,q99,pit (degC); no exceedance (CRPS + quantiles only)
 
 These resolve through the store to the uniform per-country tree —
 ``data/{country}/forecast/gridded/...`` in, ``data/{country}/truth/{product}/gridded/...``
@@ -97,14 +90,9 @@ _CALIBRATION_POLICY = {
     "precipitation": {
         "units": "mm/hr", "min_wet_days": 50,
     },
-    # Daily-max temperature. The harmoniser reduces 2m temperature over the daily
-    # window with max, min and mean, and all three store the SAME variable name
-    # (temperature_2m) -- so the VARIABLE SEGMENT of the path is the only thing that
-    # says which reduction a file holds, which is why the tree is keyed by it.
+    # Daily-max temperature. The file stores the variable as temperature_2m; the
+    # VARIABLE SEGMENT of the path (temperature_max) says which daily reduction it is.
     "temperature_max": {
-        "units": "degC", "min_wet_days": 0,
-    },
-    "temperature_min": {
         "units": "degC", "min_wet_days": 0,
     },
 }
@@ -196,7 +184,7 @@ def calibrate_lead(variable, model, lead_day, train_years, test_year, use_parall
     # are a per-country fact read at call time, so freezing them there would give every
     # deployment whichever country's climate happened to be configured at import.
     default = list(_exceedance_thresholds(variable))
-    # A variable with no exceedance (temperature_min) stays that way — an override must
+    # A variable with no exceedance thresholds stays that way — an override must
     # not invent exceedance probabilities the variable does not define.
     exceedance = list(thresholds) if (thresholds and default) else default
     thr_internal = _exceedance_internal(variable, exceedance)

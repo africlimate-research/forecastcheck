@@ -14,23 +14,21 @@ its forecasts' grid exactly, so nothing is regridded at scoring time.
 |---|---|---|
 | **Precipitation** (mm/day) | `imerg` — GPM IMERG V07B Final, 0.1° | 2016 – 30 Sep 2025 |
 | **Daily maximum temperature** (°C) | `chirts` — CHIRTS-ERA5 | 2016–2025 |
-| Daily minimum temperature (°C) — *on request only* | `chirts` — CHIRTS-ERA5 | 2016–2025 |
 
 IMERG Final runs about four months behind real time, and V07 Final stops at
 30 September 2025, so the 2025 rain scores cover January–September only. The IMERG file
 stores rain as mm/hr (its `units` say so); every reader converts it to mm/day, so the
 thresholds below stay daily totals.
 
-Rain and Tmax are the default study. Tmin is not run by default (not even by `--full`):
-ask for it with `--variable temperature_min`.
+The study is rain and Tmax.
 
-| model | rain, Tmax | Tmin | years | lead days | forecasts a year |
-|---|---|---|---|---|---|
-| `graphcast` — GraphCast | ✓ | ✓ | 2016–2025 | rain, Tmax: 1–9 · Tmin: 1, 3, 5, 7, 9 | every day |
-| `ifs` — IFS | ✓ | ✓ | 2018–2025, **no 2023** | as GraphCast; 2024: odd days only | every day |
-| `aifs_single` — AIFS, deterministic | ✓ | — | 2016–2025 | 1–9 | 91 (~8 a month) |
-| `aifs_ens` — AIFS, ensemble mean | ✓ | — | 2016–2023 | 1–9 | 91 (~8 a month) |
-| `fgn` — FGN | ✓ | — | **2022–2025 only** | 1–9 | every day |
+| model | years | lead days | forecasts a year |
+|---|---|---|---|
+| `graphcast` — GraphCast | 2016–2025 | 1–9 | every day |
+| `ifs` — IFS | 2018–2025, **no 2023** | 1–9; 2024: odd days only | every day |
+| `aifs_single` — AIFS, deterministic | 2016–2025 | 1–9 | 91 (~8 a month) |
+| `aifs_ens` — AIFS, ensemble mean | 2016–2023 | 1–9 | 91 (~8 a month) |
+| `fgn` — FGN | **2022–2025 only** | 1–9 | every day |
 
 (Coverage as of 4 December 2026; TMA's folder is still filling, and the pipeline uses
 whatever is there.) The two AIFS are separate forecasts and stay separate on every chart.
@@ -125,9 +123,9 @@ IMERG): the 0.1° grid has a quarter of the 0.05° grid's cells.
 Re-running is safe and resumes an interrupted download. It writes to `data/tanzania/`:
 
 ```
-data/tanzania/forecast/gridded/{precipitation,temperature_max,temperature_min}/{year}/{model}/{lead}h.nc
+data/tanzania/forecast/gridded/{precipitation,temperature_max}/{year}/{model}/{lead}h.nc
 data/tanzania/truth/imerg/gridded/precipitation/{year}.nc
-data/tanzania/truth/chirts/gridded/{temperature_max,temperature_min}/{year}.nc
+data/tanzania/truth/chirts/gridded/temperature_max/{year}.nc
 data/tanzania/assets/dem.nc
 ```
 
@@ -205,14 +203,13 @@ local disk: see the README, "Using your own national data".
 ./scripts/run_pipeline.sh --variable precipitation         # one of them only (or temperature_max)
 ./scripts/run_pipeline.sh --full                           # rain and Tmax, 2022 and 2024, days 1, 3, 5, 7
 ./scripts/run_pipeline.sh --full --leads 1,3,5,7,9         # ... and day 9, which Tanzania also has
-./scripts/run_pipeline.sh --full --variable temperature_min --leads 1,3,5,7,9   # Tmin, only if you want it
 ```
 
 Each run does three stages — raw skill, IDR calibration, calibrated skill — and every
-truth on disk is used: IMERG for rainfall, CHIRTS for Tmax (and Tmin when asked for). `--year 2025`
+truth on disk is used: IMERG for rainfall, CHIRTS for Tmax. `--year 2025`
 tests one more year with the same training. Training follows one rule:
 the years 2016–2021, each model on the ones it has. The pipeline runs every model it finds
-on disk (all five for rain and Tmax, GraphCast and IFS for Tmin), and a year or lead a
+on disk (all five), and a year or lead a
 model lacks is skipped with a note, not an error. A model with no training year on disk
 (FGN) is scored raw and not calibrated; the run says so; 2022, the default test year,
 already includes it. Temperature is the big grid (68,112 cells, 30,817 in Tanzania; rain
@@ -240,15 +237,13 @@ In **`config/verification.toml`** under `[Tanzania.*]`:
 |---|---|
 | Rain thresholds | 1, 5, 10 … 60 mm/day (13 rungs) |
 | Tmax thresholds | 30, 31, 32, 33, 34, 35 °C |
-| Tmin thresholds | 20, 22, 24, 26 °C (warm nights) |
 | Seasons | `ond` Oct–Dec (Vuli) · `ndjfma` Nov–Apr (Msimu) · `mam` Mar–May (Masika) · `jjas` Jun–Sep (cool dry) (plus `yearly`) |
 | Altitude bands | 0–500 / 500–1000 / 1000–1500 / >1500 m (18 / 23 / 48 / 11 % of the land cells) |
 | Regions | 31 regions and 170 districts (`verification/assets/admin_boundaries/tanzania/`) |
 
 The rungs were checked on 2020 inside Tanzania: rain ≥ 1 mm falls on 32 % of IMERG
 cell-days and ≥ 60 mm on 0.35 % (26 % and 0.3 % on CHIRPS, which the ladder was first set
-on); Tmax ≥ 30 °C on 40 % and ≥ 35 °C on 0.6 %; Tmin ≥ 20 °C on 48 % and
-≥ 26 °C on about 5 %.
+on); Tmax ≥ 30 °C on 40 % and ≥ 35 °C on 0.6 %.
 
 **Seasons follow TMA's two rainfall regimes.** The north, the north-east and the coast are
 bimodal: read `ond` (Vuli) and `mam` (Masika). The centre, west and south are unimodal:
@@ -273,7 +268,6 @@ Read once before quoting a number.
 - **AIFS rests on ~8 forecasts a month** (91 a year, every month represented), a quarter
   of a daily model's samples, so its scores are noisier — and its calibration trains on
   fewer days: 6 × 91 for each. IFS trains on 2018–2021 only.
-- **No AIFS or FGN for Tmin** in TMA's folder.
 - **The elevation map is ETOPO1 bedrock** at 1 arc-minute,
   interpolated to each grid (0.05° for temperature, 0.1° for rain). Kilimanjaro's summit cells read ~5,100 m; the top band
   starts at 1,500 m and holds the Southern Highlands, Kilimanjaro, Meru and the Usambaras.
@@ -287,9 +281,6 @@ Read once before quoting a number.
   values there. About 2,000 cells (6.5 % of the country) lie in no district, mostly over
   Victoria and Tanganyika: they count in the national score, through the `unassigned`
   region, but in no region or district.
-- **CHIRTS-ERA5 nights run warm.** In 2020 the mean Tmin is 26.6 °C at Dar es Salaam and
-  15.1 °C at Njombe. Thresholds are set on this data, not on station climatology: a
-  "26 °C night" here is the warmest ~5 % of CHIRTS-ERA5 cell-days.
 - **Every daily window here is 00–00 UTC**: IMERG, and each model's rain and
   temperature (TMA's harmonised files say so in their `time_convention`). The dashboard's
   generic note that AIFS rain is offset 6 h from a 06–06 UTC truth day does not apply

@@ -61,18 +61,18 @@ def test_s1_absent_file_is_no_configuration(tmp_path, monkeypatch):
 def test_s2_thresholds_override_and_empty_means_off(config_file):
     """A list replaces the default; ``[]`` is a real answer, not a miss.
 
-    ``()`` means "no threshold metrics for this variable" — how a heat study switches
-    Tmin curves off. It must be distinguishable from "not configured", which is why
+    ``()`` means "no threshold metrics for this variable" — how a study switches a
+    variable's curves off. It must be distinguishable from "not configured", which is why
     the miss is None.
     """
     config_file("""
         [Testland.thresholds]
-        temperature_max = [30, 35]
-        temperature_min = []
+        temperature_max = []
+        precipitation = [1, 10]
     """)
-    assert settings.thresholds("temperature_max", "Testland") == (30, 35)
-    assert settings.thresholds("temperature_min", "Testland") == ()
-    assert settings.thresholds("precipitation", "Testland") is None
+    assert settings.thresholds("temperature_max", "Testland") == ()
+    assert settings.thresholds("precipitation", "Testland") == (1, 10)
+    assert settings.thresholds("precipitation", "Elsewhere") is None
 
 
 # --------------------------------------------------------------------------- s3
@@ -226,8 +226,8 @@ def test_s9_the_committed_file_holds_tanzania_only():
 
 
 def test_s9e_the_committed_file_holds_tanzania():
-    """Tanzania's block: three variables (rain against CHIRPS, Tmax and Tmin against
-    CHIRTS), each with its own ladder, and TMA's four seasons."""
+    """Tanzania's block: rain (against IMERG) and Tmax (against CHIRTS), each with its
+    own ladder, and TMA's four seasons."""
     from verification import diagnostics, seasons, store
 
     settings._load.cache_clear()
@@ -235,8 +235,8 @@ def test_s9e_the_committed_file_holds_tanzania():
     assert settings.thresholds("precipitation", "Tanzania") == rain
     assert store.exceedance_thresholds("precipitation", "Tanzania") == rain
     assert settings.thresholds("temperature_max", "Tanzania") == (30, 31, 32, 33, 34, 35)
-    assert settings.thresholds("temperature_min", "Tanzania") == (20, 22, 24, 26)
-    assert store.has_exceedance("temperature_min", "Tanzania")
+    assert set(settings._for("Tanzania")["thresholds"]) == {"precipitation",
+                                                            "temperature_max"}
     assert list(diagnostics.altitude_bands("Tanzania")) == [
         "all", "0-500", "500-1000", "1000-1500", ">1500"]
     assert tuple(settings.seasons("Tanzania")) == seasons.SEASONS_BY_COUNTRY["Tanzania"] \
@@ -262,7 +262,7 @@ def test_s10_every_reader_of_the_thresholds_gets_the_same_answer(country, monkey
 
     monkeypatch.setenv("VERIFICATION_COUNTRY", country)
     settings._load.cache_clear()
-    for variable in ("precipitation", "temperature_max", "temperature_min"):
+    for variable in ("precipitation", "temperature_max"):
         assert (tuple(diagnostics.thresholds_for(variable))
                 == tuple(store.exceedance_thresholds(variable))), (country, variable)
 

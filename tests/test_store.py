@@ -667,9 +667,8 @@ def test_p4e_thresholds_and_bands_are_per_country():
     # a country with nothing configured falls back to the variable's own row
     assert exceedance_thresholds("temperature_max", "Nowhere") == \
         VARIABLES["temperature_max"].exceedance
-    # temperature_min has no code row: only the country's own ladder switches it on
-    assert exceedance_thresholds("temperature_min", "Tanzania") == (20, 22, 24, 26)
-    assert not has_exceedance("temperature_min", "Nowhere")
+    assert set(VARIABLES) == {"precipitation", "temperature_max"}    # rain and Tmax only
+    assert has_exceedance("temperature_max", "Nowhere")
 
     # the spec dict must NOT carry thresholds, or they freeze at import
     from calibration.run import _VARIABLE_SPEC

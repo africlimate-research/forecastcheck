@@ -87,7 +87,6 @@ fi
 local_var() {
   case "$1" in
     temperature_2m_max) echo temperature_max ;;
-    temperature_2m_min) echo temperature_min ;;
     precipitation)      echo precipitation ;;
     *)                  echo "" ;;
   esac

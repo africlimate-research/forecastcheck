@@ -87,10 +87,10 @@ def test_open_summary_missing_raises_cleanly():
 
 
 def test_kind_of():
-    """kind_of maps variable names to precip / Tmax / Tmin / unknown."""
+    """kind_of maps variable names to precip / Tmax / unknown."""
     assert kind_of("precipitation") == "precip"
     assert kind_of("temperature_max") == "Tmax"
-    assert kind_of("temperature_min") == "Tmin"
+    assert kind_of("temperature_min") == "unknown"               # not studied
     assert kind_of("geopotential") == "unknown"
 
 
