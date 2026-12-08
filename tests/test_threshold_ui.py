@@ -112,7 +112,7 @@ def test_curve_for_a_season_with_no_file_on_disk():
     from verification import diagnostics as diag
 
     prev = os.environ.get("VERIFICATION_COUNTRY")
-    os.environ["VERIFICATION_COUNTRY"] = "Senegal"
+    os.environ["VERIFICATION_COUNTRY"] = "Tanzania"
     try:
         from verification import admin
         admin.clear_cache()
@@ -140,11 +140,11 @@ def test_curve_for_a_season_with_no_file_on_disk():
             assert written == {f"{_LEAD}h.nc"}, written
 
             df = discover_curves(root)
-            assert "ndjf" in set(df["season"]), sorted(set(df["season"]))
+            assert "ndjfma" in set(df["season"]), sorted(set(df["season"]))
             assert "alpha" not in set(df["region"])   # ids are internal; labels are offered
 
             # a season with no file, and the whole country, both render from the store
-            for season in ("yearly", "ndjf"):
+            for season in ("yearly", "ndjfma"):
                 ds = load_curve("graphcast-idr", "precipitation", "chirts-gridded", "roc",
                                 config_year(), _LEAD, root=root, season=season)
                 assert "hits" in ds.data_vars, season

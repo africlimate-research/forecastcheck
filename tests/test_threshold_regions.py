@@ -2,8 +2,8 @@
 
 Covers the region path facet + discovery + loading (env-independent), the region-less
 no-op that keeps the whole-country path byte-for-byte unchanged, and — under a
-VERIFICATION_COUNTRY=Senegal deployment — that subsetting crops+masks the inputs to
-exactly the department polygon before pooling. Runs standalone or under pytest.
+VERIFICATION_COUNTRY=Tanzania deployment — that subsetting crops+masks the inputs to
+exactly the district polygon before pooling. Runs standalone or under pytest.
 """
 import os
 import sys
@@ -42,20 +42,20 @@ def test_region_less_subset_is_identity():
 def test_output_path_region_segment():
     """A subregion inserts a /{region}/ segment after the year; whole country stays region-less."""
     whole = str(d.output_path("roc", 120, "out", model="graphcast-idr", region=None))
-    sub = str(d.output_path("roc", 120, "out", model="graphcast-idr", region="Pikine"))
-    assert whole.endswith("/2022/120h.nc") and "Pikine" not in whole
-    assert sub.endswith("/2022/Pikine/120h.nc")
+    sub = str(d.output_path("roc", 120, "out", model="graphcast-idr", region="Babati"))
+    assert whole.endswith("/2022/120h.nc") and "Babati" not in whole
+    assert sub.endswith("/2022/Babati/120h.nc")
 
 
 def test_output_path_season_and_region_segments():
     """Season inserts a slug segment after the (optional) region one; yearly stays season-less."""
     mk = lambda **k: str(d.output_path("roc", 120, "out", model="graphcast-idr", **k))
-    # 4 combos: (region, season) × (whole/admin1) × (yearly/jaso)
+    # 4 combos: (region, season) × (whole/admin1) × (yearly/jjas)
     assert mk(region=None, season=None).endswith("/2022/120h.nc")             # yearly + country
     assert mk(region=None, season="yearly").endswith("/2022/120h.nc")          # yearly is season-less
-    assert mk(region=None, season="jaso").endswith("/2022/jaso/120h.nc")   # season + country
-    assert mk(region="Podor", season=None).endswith("/2022/Podor/120h.nc")   # yearly + admin1
-    assert mk(region="Podor", season="jaso").endswith("/2022/Podor/jaso/120h.nc")
+    assert mk(region=None, season="jjas").endswith("/2022/jjas/120h.nc")   # season + country
+    assert mk(region="Karatu", season=None).endswith("/2022/Karatu/120h.nc")   # yearly + admin1
+    assert mk(region="Karatu", season="jjas").endswith("/2022/Karatu/jjas/120h.nc")
 
 
 def test_parse_curve_path_disambiguates_region_and_season():
@@ -69,12 +69,12 @@ def test_parse_curve_path_disambiguates_region_and_season():
 
     r = parse(f"{base}/120h.nc")                       # yearly + whole country
     assert r["region"] == default_region() and r["season"] == "yearly"
-    r = parse(f"{base}/jaso/120h.nc")                # season + whole country
-    assert r["region"] == default_region() and r["season"] == "jaso"
-    r = parse(f"{base}/Podor/120h.nc")                # yearly + admin-1 (region, not a season slug)
-    assert r["region"] == "Podor" and r["season"] == "yearly"
-    r = parse(f"{base}/Podor/jaso/120h.nc")         # season + admin-1
-    assert r["region"] == "Podor" and r["season"] == "jaso"
+    r = parse(f"{base}/jjas/120h.nc")                # season + whole country
+    assert r["region"] == default_region() and r["season"] == "jjas"
+    r = parse(f"{base}/Karatu/120h.nc")                # yearly + admin-1 (region, not a season slug)
+    assert r["region"] == "Karatu" and r["season"] == "yearly"
+    r = parse(f"{base}/Karatu/jjas/120h.nc")         # season + admin-1
+    assert r["region"] == "Karatu" and r["season"] == "jjas"
 
 
 def test_build_samples_month_filter_shrinks_pool():
@@ -107,35 +107,35 @@ def test_discover_and_load_whole_country_and_subregion():
     with tempfile.TemporaryDirectory() as tmp:
         roc = _tiny_roc()
         d.write_dataset(roc, "roc", 120, tmp, model="graphcast-idr", region=None)
-        d.write_dataset(roc, "roc", 120, tmp, model="graphcast-idr", region="Pikine")
+        d.write_dataset(roc, "roc", 120, tmp, model="graphcast-idr", region="Babati")
         # An explicit outdir IS the diagnostics root (the domain sits above
         # diagnostics/ in the layout, so it is not appended to a caller's base).
         root = Path(tmp)
         df = discover_curves(root)
-        assert set(df["region"]) == {default_region(), "Pikine"}
-        for region in (default_region(), "Pikine"):
+        assert set(df["region"]) == {default_region(), "Babati"}
+        for region in (default_region(), "Babati"):
             ds = load_curve("graphcast-idr", "precipitation", "chirts-gridded", "roc", "2022",
                             120, root, region=region)
             assert "hits" in ds.data_vars
 
 
-def test_senegal_department_subset_crops_and_masks():
-    """Under Senegal, subsetting keeps obs finite exactly at the department polygon's cells."""
+def test_tanzania_district_subset_crops_and_masks():
+    """Under Tanzania, subsetting keeps obs finite exactly at the district polygon's cells."""
     prev = os.environ.get("VERIFICATION_COUNTRY")
-    os.environ["VERIFICATION_COUNTRY"] = "Senegal"
+    os.environ["VERIFICATION_COUNTRY"] = "Tanzania"
     try:
         from verification.regions import _get_subregions, _subregion_keep
-        if "Podor" not in _get_subregions():
-            print("skip: Senegal shapefile not available")
+        if "Karatu" not in _get_subregions():
+            print("skip: Tanzania shapefile not available")
             return
-        lat = np.linspace(12, 17, 240); lon = np.linspace(-18, -11, 300)
+        lat = np.linspace(-12, 0, 240); lon = np.linspace(29, 41, 300)
         fc = xr.Dataset({"v": (("lat", "lon"), np.random.rand(240, 300))},
                         coords={"lat": lat, "lon": lon})
         obs = xr.Dataset({"precip": (("time", "lat", "lon"), np.random.rand(2, 240, 300))},
                          coords={"time": [0, 1], "lat": lat, "lon": lon})
-        fcA, obsA = d._subset_gridded_to_region(fc, obs, "Podor")
+        fcA, obsA = d._subset_gridded_to_region(fc, obs, "Karatu")
         assert fcA.sizes["lat"] < 240 and fcA.sizes["lon"] < 300
-        keep = _subregion_keep("Podor", fcA["lon"].values, fcA["lat"].values)
+        keep = _subregion_keep("Karatu", fcA["lon"].values, fcA["lat"].values)
         assert keep.any()
         finite = np.isfinite(obsA["precip"].isel(time=0).values)
         assert np.array_equal(finite, keep)
@@ -207,13 +207,13 @@ def test_threshold_pdf_report_builds():
     cl = d.compute_cost_loss(roc)
     series_by_metric = {"reliability": [("M", rel)], "roc": [("M", roc)], "cost_loss": [("M", cl)]}
     pdf = generate_threshold_report(
-        year="2022", variable="precip", truth="chirts-gridded", region="Senegal", season="jaso",
+        year="2022", variable="precip", truth="chirts-gridded", region="Tanzania", season="jjas",
         models_label="M", lead=24, threshold=20, band="all", series_by_metric=series_by_metric)
     assert pdf[:4] == b"%PDF" and len(pdf) > 3000
 
     # An empty series for a metric must not crash — it renders a "no data" caption instead.
     pdf2 = generate_threshold_report(
-        year="2022", variable="precip", truth="chirts-gridded", region="Senegal", season="yearly",
+        year="2022", variable="precip", truth="chirts-gridded", region="Tanzania", season="yearly",
         models_label="M", lead=24, threshold=20, band="all",
         series_by_metric={"reliability": [], "roc": [], "cost_loss": []})
     assert pdf2[:4] == b"%PDF"

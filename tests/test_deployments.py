@@ -5,7 +5,7 @@
 What these gates protect:
 
 * the machine's selection (``.deployment`` / ``VERIFICATION_DEPLOYMENT``) picks exactly
-  one country file, and ``none`` means the pan-African build;
+  one country file, Tanzania when nothing selects one, and ``none`` means no country;
 * a misspelt or missing country STOPS the launch, naming the countries that exist —
   it must never run unconfigured or show another country's data;
 * every committed country file is complete: a known country, its admin boundaries and
@@ -55,15 +55,24 @@ def _env(**values):
 
 def test_d1_selection_picks_the_country_file():
     """``VERIFICATION_DEPLOYMENT`` names a file; its country seeds the environment."""
-    with _env(VERIFICATION_DEPLOYMENT="senegal"):
-        assert config.deployment_name() == "senegal"
-        assert config.deployment_file() == _REPO / "deployments" / "senegal.toml"
+    with _env(VERIFICATION_DEPLOYMENT="tanzania"):
+        assert config.deployment_name() == "tanzania"
+        assert config.deployment_file() == _REPO / "deployments" / "tanzania.toml"
         config.apply_deployment_defaults()
-        assert os.environ["VERIFICATION_COUNTRY"] == "Senegal"
-        assert config.domain() == "senegal"
+        assert os.environ["VERIFICATION_COUNTRY"] == "Tanzania"
+        assert config.domain() == "tanzania"
 
 
-def test_d2_none_is_the_pan_african_build():
+def test_d1b_tanzania_is_the_default(tmp_path, monkeypatch):
+    """No ``VERIFICATION_DEPLOYMENT`` and no ``.deployment`` file: the machine is Tanzania."""
+    monkeypatch.setattr(config, "_SELECTION_FILE", tmp_path / "absent")
+    with _env():
+        assert config.deployment_name() == "tanzania"
+        config.apply_deployment_defaults()
+        assert os.environ["VERIFICATION_COUNTRY"] == "Tanzania"
+
+
+def test_d2_none_is_no_country():
     """``none`` selects nothing: no file, no seeded country, domain ``africa``."""
     with _env(VERIFICATION_DEPLOYMENT="none"):
         assert config.deployment_name() is None
@@ -76,23 +85,23 @@ def test_d2_none_is_the_pan_african_build():
 
 def test_d3_an_unknown_country_stops_the_launch():
     """A misspelt name raises, listing the countries that do exist."""
-    with _env(VERIFICATION_DEPLOYMENT="senegall"):
+    with _env(VERIFICATION_DEPLOYMENT="tanzanya"):
         with pytest.raises(ValueError) as exc:
             config.apply_deployment_defaults()
-    assert "senegall" in str(exc.value) and "senegal" in str(exc.value)
+    assert "tanzanya" in str(exc.value) and "tanzania" in str(exc.value)
 
 
 def test_d4_a_broken_country_file_stops_the_launch(tmp_path):
     """A file that does not parse raises rather than launching unconfigured."""
     bad = tmp_path / "broken.toml"
-    bad.write_text('country = "Senegal\n')
+    bad.write_text('country = "Tanzania\n')
     with pytest.raises(ValueError, match="broken.toml"):
         config.deployment_defaults(bad)
 
 
 def test_d5_a_real_env_var_wins_over_the_file():
     """The file only fills gaps: an exported country is never overridden."""
-    with _env(VERIFICATION_DEPLOYMENT="senegal", VERIFICATION_COUNTRY="Elsewhere"):
+    with _env(VERIFICATION_DEPLOYMENT="tanzania", VERIFICATION_COUNTRY="Elsewhere"):
         config.apply_deployment_defaults()
         assert os.environ["VERIFICATION_COUNTRY"] == "Elsewhere"
 
@@ -122,10 +131,9 @@ def test_d6b_every_country_file_names_its_data_source(name):
         f"{name}: data_source should be a gs:// folder, not {source!r}")
 
 
-def test_d7_the_shipped_countries():
-    """The countries this repository ships; a new country adds its name here."""
-    assert config.available_deployments() == ("kenya", "rwanda", "senegal", "sierra-leone",
-                                               "tanzania")
+def test_d7_only_tanzania_ships():
+    """This branch ships Tanzania alone."""
+    assert config.available_deployments() == ("tanzania",)
 
 
 if __name__ == "__main__":

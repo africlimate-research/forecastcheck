@@ -79,10 +79,10 @@ def test_h2_mask_region_filters_station_data_by_country():
         np.arange(3.0),
         dims=("station",),
         coords={"station": np.arange(3),
-                "station_lat": ("station", [15.62, 13.77, 13.45]),    # Louga, Tambacounda,
-                "station_lon": ("station", [-16.22, -13.67, -16.58])},  # Banjul (Gambia)
+                "station_lat": ("station", [-6.17, -3.37, -1.29]),    # Dodoma, Arusha,
+                "station_lon": ("station", [35.74, 36.68, 36.82])},    # Nairobi (Kenya)
     )
-    out = mask_region(da, "Senegal")
+    out = mask_region(da, "Tanzania")
     assert "station" in out.dims and out.sizes["station"] == 2
     # 'Africa' (no member list) keeps every station unchanged.
     assert mask_region(da, "Africa").sizes["station"] == 3
@@ -101,9 +101,9 @@ def test_k4_results_root_follows_country_domain():
     from ui.services.data_cache import ui_results_root
     os.environ.pop("VERIFICATION_COUNTRY", None)
     assert ui_results_root().parent.name == "africa"
-    os.environ["VERIFICATION_COUNTRY"] = "Senegal"
+    os.environ["VERIFICATION_COUNTRY"] = "Tanzania"
     try:
-        assert ui_results_root().parent.name == "senegal"
+        assert ui_results_root().parent.name == "tanzania"
     finally:
         os.environ.pop("VERIFICATION_COUNTRY", None)
 
@@ -117,14 +117,14 @@ def test_k4_settings_regions_narrow_to_country():
     import os
     from ui.utils import regions
     from ui.app_config import settings
-    os.environ["VERIFICATION_COUNTRY"] = "Senegal"
+    os.environ["VERIFICATION_COUNTRY"] = "Tanzania"
     try:
         importlib.reload(regions)
         importlib.reload(settings)
-        assert settings.REGIONS[0] == "Senegal"           # whole country first
-        assert "Dakar (region)" in settings.REGIONS        # regions follow
-        assert "Pikine" in settings.REGIONS                # ...and departments
-        assert settings.DEFAULT_REGION == "Senegal"        # default = whole country
+        assert settings.REGIONS[0] == "Tanzania"           # whole country first
+        assert "Arusha (region)" in settings.REGIONS        # regions follow
+        assert "Babati" in settings.REGIONS                # ...and districts
+        assert settings.DEFAULT_REGION == "Tanzania"        # default = whole country
     finally:
         os.environ.pop("VERIFICATION_COUNTRY", None)
         importlib.reload(regions)
@@ -146,10 +146,11 @@ def test_k4c_settings_seasons_narrow_to_country():
 
     prev = os.environ.get("VERIFICATION_COUNTRY")
     try:
-        os.environ["VERIFICATION_COUNTRY"] = "Senegal"
+        os.environ["VERIFICATION_COUNTRY"] = "Tanzania"
         importlib.reload(settings)
-        assert list(settings.SEASONS) == ["Yearly", "NDJF (Nov–Feb)", "MAMJ (Mar–Jun)",
-                                          "JASO (Jul–Oct)"], list(settings.SEASONS)
+        assert list(settings.SEASONS) == ["Yearly", "OND (Oct–Dec)", "NDJFMA (Nov–Apr)",
+                                          "MAM (Mar–May)", "JJAS (Jun–Sep)"], \
+            list(settings.SEASONS)
         assert settings.DEFAULT_SEASON == "Yearly"
         # Yearly is implicit everywhere and its months stay None (no filter)
         assert settings.season_months("Yearly") is None
@@ -185,15 +186,15 @@ def test_k4d_mask_region_refuses_an_unknown_region():
 
     prev = os.environ.get("VERIFICATION_COUNTRY")
     try:
-        os.environ["VERIFICATION_COUNTRY"] = "Senegal"
+        os.environ["VERIFICATION_COUNTRY"] = "Tanzania"
         importlib.reload(regions)
         da = xr.DataArray(
             np.ones((3, 3)),
             coords={"lat": [13.0, 14.0, 15.0], "lon": [-16.0, -15.0, -14.0]},
             dims=("lat", "lon"))
 
-        # an id, a lower-cased label, and "Dakar" — ambiguous between region and department
-        for unknown in ("Atlantis", "pikine", "dakar.pikine", "Dakar", ""):
+        # an id, a lower-cased label, and "Arusha" — ambiguous between region and district
+        for unknown in ("Atlantis", "babati", "manyara.babati", "Arusha", ""):
             try:
                 regions.mask_region(da, unknown)
             except KeyError as exc:
@@ -338,20 +339,21 @@ def test_n4_deployment_country_follows_env():
         return
     import os
     from ui.utils.regions import deployment_country
-    os.environ["VERIFICATION_COUNTRY"] = "Senegal"
+    os.environ["VERIFICATION_COUNTRY"] = "Tanzania"
     try:
-        assert deployment_country() == "Senegal"
+        assert deployment_country() == "Tanzania"
     finally:
         os.environ.pop("VERIFICATION_COUNTRY", None)
     assert deployment_country() is None
 
 def test_season_months_maps_labels_to_calendar_months():
-    """S1: season_months resolves each Senegal season to its 1-based months; Yearly → None."""
+    """S1: season_months resolves each Tanzania season to its 1-based months; Yearly → None."""
     from ui.app_config.settings import season_months
     assert season_months("Yearly") is None
-    assert season_months("NDJF (Nov–Feb)") == (11, 12, 1, 2)
-    assert season_months("MAMJ (Mar–Jun)") == (3, 4, 5, 6)
-    assert season_months("JASO (Jul–Oct)") == (7, 8, 9, 10)
+    assert season_months("OND (Oct–Dec)") == (10, 11, 12)
+    assert season_months("NDJFMA (Nov–Apr)") == (11, 12, 1, 2, 3, 4)
+    assert season_months("MAM (Mar–May)") == (3, 4, 5)
+    assert season_months("JJAS (Jun–Sep)") == (6, 7, 8, 9)
     assert season_months("nonexistent") is None  # unknown label degrades to Yearly
 
 
@@ -387,7 +389,7 @@ def test_season_mean_averages_selected_months():
 def test_station_pair_keeps_common_inregion_finite():
     """C1: _station_pair pairs two models on shared stations, keeping in-region & finite-in-both.
 
-    A and B share stations 0-3; B is NaN at station 1; station 3 sits outside Senegal; station 4
+    A and B share stations 0-3; B is NaN at station 1; station 3 sits outside Tanzania; station 4
     exists only in A. Only stations 0 and 2 should survive, and diff must equal vals_a - vals_b.
     """
     if not _HAS_ST:
@@ -396,16 +398,16 @@ def test_station_pair_keeps_common_inregion_finite():
     import os
 
     prev = os.environ.get("VERIFICATION_COUNTRY")
-    os.environ["VERIFICATION_COUNTRY"] = "Senegal"
+    os.environ["VERIFICATION_COUNTRY"] = "Tanzania"
     try:
         import importlib
 
         from ui.utils import regions as _rg
         importlib.reload(_rg)
         from ui.components.comparison_tab import _station_pair
-        # Senegalese coords for stations 0-2 & 4; station 3 at Banjul (in The Gambia).
-        lat = [15.62, 13.77, 14.15, 13.45, 12.56]
-        lon = [-16.22, -13.67, -16.07, -16.58, -12.18]
+        # Tanzanian coords for stations 0-2 & 4; station 3 at Nairobi (in Kenya).
+        lat = [-6.17, -3.37, -8.90, -1.29, -2.52]
+        lon = [35.74, 36.68, 33.46, 36.82, 32.90]
 
         def _da(vals, ids):
             n = len(ids)
@@ -417,7 +419,7 @@ def test_station_pair_keeps_common_inregion_finite():
 
         a = _da([1.0, 2.0, 3.0, 4.0, 9.0], [0, 1, 2, 3, 4])
         b = _da([0.5, np.nan, 1.0, 2.0], [0, 1, 2, 3])   # NaN@1, no station 4
-        lons, lats, va, vb, diff, names = _station_pair(a, b, "Senegal", zero_best=False)
+        lons, lats, va, vb, diff, names = _station_pair(a, b, "Tanzania", zero_best=False)
         # station 1 (NaN in B), 3 (out of region), 4 (not in B) all dropped → {0, 2}
         assert va.tolist() == [1.0, 3.0] and vb.tolist() == [0.5, 1.0]
         assert diff.tolist() == [0.5, 2.0]                          # va - vb
@@ -444,7 +446,7 @@ def test_season_daily_series_shows_only_season_months():
     times = np.array([f"2022-{m:02d}-15" for m in range(1, 13)], dtype="datetime64[ns]")
     vals = np.arange(1.0, 13.0)
 
-    # Contiguous season (JASO Jul-Oct): only those 4 months, in order.
+    # Contiguous season (Jul-Oct): only those 4 months, in order.
     t, v = _season_daily_series(times, vals, (7, 8, 9, 10))
     assert v.tolist() == [7.0, 8.0, 9.0, 10.0]
     assert (t == np.sort(t)).all()                             # chronological, no wrap needed
@@ -574,23 +576,23 @@ def test_o1_cache_key_is_provenance_not_identity():
     """O1: the cache key comes from the source file — distinct files never share one."""
     from ui.services.loader import _to_lead_time_data
     from ui.utils.geo import _cache_key
-    base = "/d/senegal/gc/{}/chirts/crps/2022/annual_monthly_averages/24h.nc"
+    base = "/d/tanzania/gc/{}/chirts/crps/2022/annual_monthly_averages/24h.nc"
     rain = _to_lead_time_data(_summary_ds(False), source=base.format("precipitation"))
     temp = _to_lead_time_data(_summary_ds(False), source=base.format("temperature_max"))
     same = _to_lead_time_data(_summary_ds(False), source=rain.source)
     # A different results root with the same run must not collide either.
     other_root = _to_lead_time_data(
         _summary_ds(False), source=rain.source.replace("/d/", "/other/"))
-    assert _cache_key(rain, "Senegal") != _cache_key(other_root, "Senegal")
+    assert _cache_key(rain, "Tanzania") != _cache_key(other_root, "Tanzania")
     # Different variable (or lead, model, metric, year) ⇒ different key…
-    assert _cache_key(rain, "Senegal") != _cache_key(temp, "Senegal")
+    assert _cache_key(rain, "Tanzania") != _cache_key(temp, "Tanzania")
     # …and a different region never collides either.
-    assert _cache_key(rain, "Senegal") != _cache_key(rain, "Pikine")
+    assert _cache_key(rain, "Tanzania") != _cache_key(rain, "Babati")
     # Same file ⇒ same key, even though they are distinct objects.
-    assert _cache_key(rain, "Senegal") == _cache_key(same, "Senegal")
+    assert _cache_key(rain, "Tanzania") == _cache_key(same, "Tanzania")
     assert rain is not same
     # No provenance ⇒ no key (so the caller computes instead of caching).
-    assert _cache_key(_to_lead_time_data(_summary_ds(False)), "Senegal") is None
+    assert _cache_key(_to_lead_time_data(_summary_ds(False)), "Tanzania") is None
 
 
 def test_o2_provenance_less_slice_is_never_cached():
@@ -653,7 +655,7 @@ def test_o4_reloaded_slices_keep_their_own_values():
     files = {("precipitation", 24): 0.061, ("precipitation", 168): 0.099,
              ("temperature_max", 24): 1.220, ("temperature_max", 168): 3.400}
     with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp) / "senegal"
+        root = Path(tmp) / "tanzania"
         for (var, lead), val in files.items():
             _summary_file(root, "graphcast", var, "chirts-gridded", "crps", 2022, lead, val)
 
@@ -694,7 +696,7 @@ def test_u1_ui_root_equals_the_pipeline_write_root_for_every_product():
             "VERIFICATION_DATA_ROOT", "VERIFICATION_DATA_DIR")
     saved = {k: os.environ.get(k) for k in keys}
     try:
-        for country, product in (("Senegal", "chirts"), ("Senegal", "era5")):
+        for country, product in (("Tanzania", "chirts"), ("Tanzania", "era5")):
             os.environ.update({"VERIFICATION_COUNTRY": country,
                                "VERIFICATION_TRUTH_PRODUCT": product,
                                "VERIFICATION_DATA_ROOT": "/d",

@@ -8,7 +8,7 @@ The ids these tests pin are written into diagnostics files as a coordinate, so a
 to the slug rule silently orphans every file already on disk. The golden literals here
 are therefore a compatibility contract, not a convenience.
 
-Senegal's manifest ships with the code, so every test here runs without a data tree; the
+Tanzania's manifest ships with the code, so every test here runs without a data tree; the
 multi-level rules are checked on a small synthetic shapefile.
 """
 import os
@@ -21,25 +21,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from verification import admin
 from verification.seasons import SEASON_SLUGS
 
-#: Senegal's 14 regions -> their departments (geoBoundaries ADM2, as committed).
-_SEN_DEPARTMENTS = {
-    "Dakar": ("Dakar", "Guediawaye", "Pikine", "Rufisque"),
-    "Diourbel": ("Bambey", "Diourbel", "Mbacke"),
-    "Fatick": ("Fatick", "Foundiougne", "Gossas"),
-    "Kaffrine": ("Birkelane", "Kaffrine", "Koungheul", "Malem Hodar"),
-    "Kaolack": ("Guinguineo", "Kaolack", "Nioro Du Rip"),
-    "Kedougou": ("Kedougou", "Salemata", "Saraya"),
-    "Kolda": ("Kolda", "Medina Yoroufoula", "Velingara"),
-    "Louga": ("Kebemer", "Linguere", "Louga"),
-    "Matam": ("Kanel", "Matam", "Ranerou"),
-    "Saint Louis": ("Dagana", "Podor", "Saint Louis"),
-    "Sedhiou": ("Bounkiling", "Goudomp", "Sedhiou"),
-    "Tambacounda": ("Bakel", "Goudiry", "Koumpentoum", "Tambacounda"),
-    "Thies": ("Mbour", "Thies", "Tivaoune"),
-    "Ziguinchor": ("Bignona", "Oussouye", "Ziguinchor"),
-}
-_SEN_LEAVES = tuple(sorted(f"{admin.slugify(r)}.{admin.slugify(d)}"
-                           for r, deps in _SEN_DEPARTMENTS.items() for d in deps))
+#: Tanzania's 31 regions (OCHA COD-AB ADM1 names, slugged), mainland and Zanzibar.
+_TZA_REGIONS = (
+    "arusha", "dar_es_salaam", "dodoma", "geita", "iringa", "kagera", "kaskazini_pemba",
+    "kaskazini_unguja", "katavi", "kigoma", "kilimanjaro", "kusini_pemba", "kusini_unguja",
+    "lindi", "manyara", "mara", "mbeya", "mjini_magharibi", "morogoro", "mtwara", "mwanza",
+    "njombe", "pwani", "rukwa", "ruvuma", "shinyanga", "simiyu", "singida", "songwe",
+    "tabora", "tanga")
+#: The 170 district ids, pinned by their count and a checksum of the sorted list (the ids
+#: are written into every by-region file: a changed slug orphans them).
+_TZA_DISTRICTS = 170
+_TZA_LEAVES_SHA = "7eadaa51fe700e8d"      # sha256 of the leaf ids, "\n"-joined, 16 hex
 
 _ENV_KEYS = ("VERIFICATION_COUNTRY", "VERIFICATION_DATA_ROOT", "VERIFICATION_TRUTH_PRODUCT")
 
@@ -97,26 +89,29 @@ def _tiny_shapefile(directory, names, *, name_field="NAME", parents=None,
     return directory
 
 
-def test_c1_senegal_is_14_regions_over_45_departments():
-    """Senegal pools at department level, with its 14 regions as the parent level."""
-    with _env(VERIFICATION_COUNTRY="Senegal"):
+def test_c1_tanzania_is_31_regions_over_170_districts():
+    """Tanzania pools at district level, with its 31 regions as the parent level."""
+    import hashlib
+    with _env(VERIFICATION_COUNTRY="Tanzania"):
         cat = admin.catalogue_for()
         assert cat.pool_level == 2, cat.pool_level
         assert cat.levels() == (1, 2), cat.levels()
-        assert sorted(r.id for r in cat.at_level(1)) == sorted(
-            admin.slugify(r) for r in _SEN_DEPARTMENTS)
+        assert tuple(sorted(r.id for r in cat.at_level(1))) == _TZA_REGIONS
         leaf_ids = tuple(r.id for r in cat.leaves())
-        assert leaf_ids == (*_SEN_LEAVES, admin.UNASSIGNED_ID), leaf_ids
+        assert len(leaf_ids) == _TZA_DISTRICTS + 1, len(leaf_ids)
         # unassigned sorts last so a reader can spot it without a name lookup
         assert leaf_ids[-1] == admin.UNASSIGNED_ID
-        assert cat.display_label("dakar.pikine") == "Pikine"
-        assert cat.id_for("Pikine") == "dakar.pikine"
-        # a department named after its region is qualified by its level noun
-        assert cat.display_label("dakar") == "Dakar (region)"
-        assert cat.display_label("dakar.dakar") == "Dakar (department)"
-        assert cat.id_for("Dakar (department)") == "dakar.dakar"
-        assert sorted(cat.leaves_under("dakar")) == [
-            "dakar.dakar", "dakar.guediawaye", "dakar.pikine", "dakar.rufisque"]
+        sha = hashlib.sha256("\n".join(leaf_ids).encode()).hexdigest()[:16]
+        assert sha == _TZA_LEAVES_SHA, "district ids changed: by-region files orphaned"
+        assert cat.display_label("manyara.babati") == "Babati"
+        assert cat.id_for("Babati") == "manyara.babati"
+        # a district named after its region is qualified by its level noun
+        assert cat.display_label("arusha") == "Arusha (region)"
+        assert cat.display_label("arusha.arusha") == "Arusha (district)"
+        assert cat.id_for("Arusha (district)") == "arusha.arusha"
+        assert sorted(cat.leaves_under("arusha")) == [
+            "arusha.arusha", "arusha.arusha_urban", "arusha.karatu", "arusha.longido",
+            "arusha.meru", "arusha.monduli", "arusha.ngorongoro"]
 
 
 def _two_level(directory):
@@ -182,11 +177,11 @@ def test_c4_unassigned_is_reserved_and_unproducible():
 def test_c4b_national_is_not_the_sum_of_the_named_regions():
     """``leaves_under(None)`` must include ``unassigned`` — the national total needs it.
 
-    Border cells inside the Natural Earth outline but outside every department polygon belong
+    Border cells inside the Natural Earth outline but outside every district polygon belong
     to the national score; anything that sums only the *named* regions is short by them. This test pins the contract so the reserved region cannot
     quietly fall out of the national roll-up.
     """
-    with _env(VERIFICATION_COUNTRY="Senegal"):
+    with _env(VERIFICATION_COUNTRY="Tanzania"):
         cat = admin.catalogue_for()
         national = set(cat.leaves_under(None))
         named = {r.id for r in cat.at_level(cat.pool_level) if r.id != admin.UNASSIGNED_ID}
@@ -207,21 +202,21 @@ def test_c4c_every_offered_region_actually_masks():
     would show national numbers under a regional heading."""
     import numpy as np
 
-    with _env(VERIFICATION_COUNTRY="Senegal"):
+    with _env(VERIFICATION_COUNTRY="Tanzania"):
         from verification.regions import (available_regions, default_region,
                                           stations_in_region)
 
         offered = available_regions()
-        assert len(offered) == 1 + 14 + 45, len(offered)
-        assert offered[0] == default_region() == "Senegal"
+        assert len(offered) == 1 + 31 + 170, len(offered)
+        assert offered[0] == default_region() == "Tanzania"
 
-        lons = np.array([-14.96, -12.18, -16.27])         # Podor, Kedougou, Ziguinchor
-        lats = np.array([16.50, 12.56, 12.57])
-        for region, expected in (("Podor", 0), ("Kedougou (department)", 1),
-                                 ("Ziguinchor (region)", 2)):
+        lons = np.array([35.74, 36.68, 39.27])            # Dodoma, Arusha, Dar es Salaam
+        lats = np.array([-6.17, -3.37, -6.82])
+        for region, expected in (("Dodoma Urban", 0), ("Arusha (region)", 1),
+                                 ("Ilala", 2)):
             keep = np.asarray(stations_in_region(lons, lats, region), dtype=bool)
             assert keep.sum() == 1 and keep[expected], (region, keep)
-        assert np.asarray(stations_in_region(lons, lats, "Senegal")).all()
+        assert np.asarray(stations_in_region(lons, lats, "Tanzania")).all()
 
 
 def test_c5_no_region_id_collides_with_a_season_slug():
@@ -271,12 +266,13 @@ def test_c7_slugs_and_ids_are_stable():
     orphans every file already on disk.
     """
     cases = {
-        "Pikine": "pikine",
-        "Saint Louis": "saint_louis",
-        "Nioro Du Rip": "nioro_du_rip",
-        "Thiès": "thies",
-        "Guinea-Bissau": "guinea_bissau",
-        "Côte d'Ivoire": "cote_d_ivoire",
+        "Babati": "babati",
+        "Arusha Urban": "arusha_urban",
+        "Dar es Salaam": "dar_es_salaam",
+        "Mbéya": "mbeya",
+        "Kigoma-Ujiji": "kigoma_ujiji",
+        "Dar-es-salaam": "dar_es_salaam",
+        "Ng'ambo": "ng_ambo",
         "  spaced  out  ": "spaced_out",
         "São Tomé": "sao_tome",
     }

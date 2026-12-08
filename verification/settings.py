@@ -16,8 +16,8 @@ config does not mention, or a section it leaves out, behaves exactly as before. 
 what lets the file be optional and lets an agency change one thing without restating the
 rest.
 
-**A section REPLACES rather than merges.** Writing a ``[Senegal.thresholds]`` table gives
-Senegal exactly the thresholds listed there — the code defaults are not appended. Merging
+**A section REPLACES rather than merges.** Writing a ``[Tanzania.thresholds]`` table gives
+Tanzania exactly the thresholds listed there — the code defaults are not appended. Merging
 would make "remove a threshold I do not care about" impossible to express, which is half
 of what the file is for.
 

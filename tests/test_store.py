@@ -32,9 +32,9 @@ _MODEL = "graphcast"
 
 # ── helpers ───────────────────────────────────────────────────────────────────
 
-def _senegal(data_root="/d", product="chirts"):
-    """A Senegal store pinned to one truth product."""
-    return CountryStore.for_country("Senegal", data_root=data_root, product=product)
+def _tanzania(data_root="/d", product="chirts"):
+    """A Tanzania store pinned to one truth product."""
+    return CountryStore.for_country("Tanzania", data_root=data_root, product=product)
 
 
 def _raw_station_ds(dim_order, *, units="mm/hr", cell_methods="whatever",
@@ -71,31 +71,31 @@ def test_p1_input_paths_place_the_product_only_where_truth_is_involved():
     either direction is silent — a product segment on forecast/ duplicates 28 GB per
     product, and a missing one on idr/ makes a second product overwrite the first.
     """
-    s = _senegal()
+    s = _tanzania()
     # forecast: no product segment, keyed by the TARGET VARIABLE (not a forecast subdir)
     assert str(s.forecast_dir(target="gridded", variable="precipitation",
                               year=2022, model="ifs")
-               ).endswith("d/senegal/forecast/gridded/precipitation/2022/ifs")
+               ).endswith("d/tanzania/forecast/gridded/precipitation/2022/ifs")
     assert str(s.forecast_dir(target="gridded", variable="temperature_max",
                               year=2022, model=_MODEL)
-               ).endswith("d/senegal/forecast/gridded/temperature_max/2022/graphcast")
+               ).endswith("d/tanzania/forecast/gridded/temperature_max/2022/graphcast")
     assert str(s.forecast_dir(target="station", variable="precipitation",
                               year=2022, model=_MODEL)
-               ).endswith("d/senegal/forecast/station/precipitation/2022/graphcast")
+               ).endswith("d/tanzania/forecast/station/precipitation/2022/graphcast")
     # truth + idr: {product}/{target}, product first
     assert str(s.truth(target="gridded", variable="precipitation", year=2020)
-               ).endswith("d/senegal/truth/chirts/gridded/precipitation/2020.nc")
+               ).endswith("d/tanzania/truth/chirts/gridded/precipitation/2020.nc")
     assert str(s.truth(target="station", variable="precipitation", year=2022)
-               ).endswith("d/senegal/truth/chirts/station/precipitation/2022.nc")
+               ).endswith("d/tanzania/truth/chirts/station/precipitation/2022.nc")
     assert str(s.calibrated_dir(target="gridded", variable="temperature_max",
                                 year=2021, model="ifs")
-               ).endswith("d/senegal/idr/chirts/gridded/temperature_max/2021/ifs")
+               ).endswith("d/tanzania/idr/chirts/gridded/temperature_max/2021/ifs")
     # DEM is exists-gated (P5 pins the None case), so prove its *location* on a real tree
     with tempfile.TemporaryDirectory() as tmp:
-        assets = Path(tmp) / "senegal" / "assets"
+        assets = Path(tmp) / "tanzania" / "assets"
         assets.mkdir(parents=True)
         (assets / "dem.nc").touch()
-        assert str(_senegal(data_root=tmp).dem()).endswith("senegal/assets/dem.nc")
+        assert str(_tanzania(data_root=tmp).dem()).endswith("tanzania/assets/dem.nc")
 
 
 def test_p1c_two_products_never_share_a_path():
@@ -105,7 +105,7 @@ def test_p1c_two_products_never_share_a_path():
     second product could only be written on top of the first — so this is the assertion
     that would have failed, and the one that keeps failing if the segment is ever dropped.
     """
-    chirts, era5 = _senegal(), _senegal().for_product("era5")
+    chirts, era5 = _tanzania(), _tanzania().for_product("era5")
     v = "temperature_max"
     assert chirts.truth(target="gridded", variable=v, year=2022) != \
         era5.truth(target="gridded", variable=v, year=2022)
@@ -122,7 +122,7 @@ def test_p1c_two_products_never_share_a_path():
 
 def test_p1b_lead_filename_scheme_lives_in_one_place():
     """P1b: lead_file appends {lead}h.nc; leads_in is its inverse over a directory."""
-    s = _senegal()
+    s = _tanzania()
     d = s.forecast_dir(target="station", variable="precipitation",
                        year=2022, model=_MODEL)
     assert str(s.lead_file(d, 24)).endswith("/24h.nc")
@@ -136,16 +136,16 @@ def test_p1b_lead_filename_scheme_lives_in_one_place():
 
 def test_p2_standard_layout_is_country_rooted():
     """P2: the new layout puts the country outermost and is uniform across subtrees."""
-    s = _senegal(product="era5")
+    s = _tanzania(product="era5")
     assert str(s.forecast_dir(target="station", variable="precipitation",
                               year=2022, model=_MODEL)
-               ).endswith("d/senegal/forecast/station/precipitation/2022/graphcast")
+               ).endswith("d/tanzania/forecast/station/precipitation/2022/graphcast")
     assert str(s.calibrated_dir(target="station", variable="precipitation",
                                 year=2022, model=_MODEL)
-               ).endswith("d/senegal/idr/era5/station/precipitation/2022/graphcast")
+               ).endswith("d/tanzania/idr/era5/station/precipitation/2022/graphcast")
     assert str(s.truth(target="station", variable="precipitation", year=2022)
-               ).endswith("d/senegal/truth/era5/station/precipitation/2022.nc")
-    assert str(s.diagnostics_root()).endswith("d/senegal/diagnostics")
+               ).endswith("d/tanzania/truth/era5/station/precipitation/2022.nc")
+    assert str(s.diagnostics_root()).endswith("d/tanzania/diagnostics")
     # the archive tier is NOT part of the interface
     assert not hasattr(s, "archive")
 
@@ -159,21 +159,21 @@ def test_p3_diagnostic_path_matches_output_path():
     somewhere discovery does not walk and the dashboard would simply show less.
     """
     from verification.diagnostics import output_path
-    s = _senegal()
+    s = _tanzania()
     cases = [
         dict(subdir="annual_monthly_averages", region=None, season=None),
         dict(subdir=None, region=None, season=None),
-        dict(subdir=None, region=None, season="jaso"),
-        dict(subdir=None, region="Pikine", season=None),
-        dict(subdir=None, region="Pikine", season="jaso"),
+        dict(subdir=None, region=None, season="jjas"),
+        dict(subdir=None, region="Babati", season=None),
+        dict(subdir=None, region="Babati", season="jjas"),
         dict(subdir=None, region=None, season="yearly"),      # yearly == season-less
     ]
     prev = os.environ.get("VERIFICATION_COUNTRY")
-    os.environ["VERIFICATION_COUNTRY"] = "Senegal"
+    os.environ["VERIFICATION_COUNTRY"] = "Tanzania"
     try:
         for kw in cases:
             want = output_path("roc", 120,
-                               str(Path(s.data_root) / "senegal" / "diagnostics"),
+                               str(Path(s.data_root) / "tanzania" / "diagnostics"),
                                year=2022, model="graphcast-idr", target="gridded",
                                native_var="precipitation", **kw)
             got = s.diagnostic(model="graphcast-idr", variable="precipitation",
@@ -189,13 +189,13 @@ def test_p3_diagnostic_path_matches_output_path():
 
 def test_p3b_parse_diagnostic_is_the_exact_inverse():
     """P3b: parse_diagnostic round-trips the whole region x season matrix."""
-    for s in (_senegal(), _senegal().for_product("era5"), _senegal(product="era5")):
+    for s in (_tanzania(), _tanzania().for_product("era5"), _tanzania(product="era5")):
         root = s.diagnostics_root()
         # Scalar summaries are always whole-domain and whole-year, so `subdir` never
         # co-occurs with a region or season segment. Only pin what is producible.
         combos = [("annual_monthly_averages", None, None)]
-        combos += [(None, r, sea) for r in (None, "Pikine")
-                   for sea in (None, "jaso")]
+        combos += [(None, r, sea) for r in (None, "Babati")
+                   for sea in (None, "jjas")]
         for subdir, region, season in combos:
             p = s.diagnostic(model="graphcast-idr", variable="precipitation",
                              target="station", metric="roc", year=2022,
@@ -216,7 +216,7 @@ def test_p3b_parse_diagnostic_is_the_exact_inverse():
 
 def test_p3c_parse_diagnostic_rejects_foreign_paths():
     """P3c: a path outside the tree, or with a non-lead leaf, parses as None."""
-    s = _senegal()
+    s = _tanzania()
     assert s.parse_diagnostic(
         "/elsewhere/graphcast/precipitation/chirts/gridded/roc/2022/24h.nc") is None
     good = s.diagnostic(model="graphcast", variable="precipitation", target="gridded",
@@ -253,10 +253,10 @@ def test_p3d_output_families_never_read_as_regions():
         assert got["season"] is None, subdir
 
     # a genuine region still reads as one, with or without a season under it
-    got = parse_facet_relpath(f"{base}/Pikine/24h.nc", root)
-    assert (got["region"], got["subdir"], got["season"]) == ("Pikine", None, None), got
-    got = parse_facet_relpath(f"{base}/Pikine/ndjf/24h.nc", root)
-    assert (got["region"], got["season"]) == ("Pikine", "ndjf"), got
+    got = parse_facet_relpath(f"{base}/Babati/24h.nc", root)
+    assert (got["region"], got["subdir"], got["season"]) == ("Babati", None, None), got
+    got = parse_facet_relpath(f"{base}/Babati/ndjfma/24h.nc", root)
+    assert (got["region"], got["season"]) == ("Babati", "ndjfma"), got
 
     # and no family name may collide with a season slug, for the same reason
     from verification.seasons import SEASON_SLUGS
@@ -270,7 +270,7 @@ def test_p4_target_and_product_are_separate_axes():
     Passing a product name where a target belongs must raise rather than quietly build a
     path into a tree that does not exist.
     """
-    chirts, era5 = _senegal(), _senegal(product="era5")
+    chirts, era5 = _tanzania(), _tanzania(product="era5")
 
     # the shape segment is the shape, for every product
     for s in (chirts, era5):
@@ -316,12 +316,12 @@ def test_p4c_country_alone_resolves_the_product():
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         # one product each, never named anywhere
-        for domain, product in (("senegal", "chirts"), ("testland", "other")):
+        for domain, product in (("tanzania", "chirts"), ("testland", "other")):
             d = root / domain / "truth" / product / "gridded" / "precipitation"
             d.mkdir(parents=True)
             (d / "2022.nc").touch()
         resolve_product.cache_clear()
-        assert resolve_product(root, "senegal") == "chirts"
+        assert resolve_product(root, "tanzania") == "chirts"
         assert resolve_product(root, "testland") == "other"
 
         # a country with NOTHING yet falls back rather than raising — a fresh tree has
@@ -342,7 +342,7 @@ def test_p4c_country_alone_resolves_the_product():
                   "VERIFICATION_TRUTH_PRODUCT")}
         try:
             os.environ.pop("VERIFICATION_TRUTH_PRODUCT", None)
-            os.environ.update({"VERIFICATION_COUNTRY": "Senegal",
+            os.environ.update({"VERIFICATION_COUNTRY": "Tanzania",
                                "VERIFICATION_DATA_ROOT": str(root)})
             resolve_product.cache_clear()
             # `product` is left None and resolved PER TARGET at each call, so assert
@@ -434,7 +434,7 @@ def test_p8_writer_and_discovery_agree_for_every_product():
     dashboard quietly offers fewer options. Has to hold for every product, with and
     without an explicit --outdir base.
     """
-    for s in (_senegal(), _senegal().for_product("era5"), _senegal(product="era5")):
+    for s in (_tanzania(), _tanzania().for_product("era5"), _tanzania(product="era5")):
         root = s.diagnostics_root()
         p = s.diagnostic(model="graphcast-idr", variable="precipitation",
                          target="station", metric="roc", year=2022, lead=24)
@@ -456,7 +456,7 @@ def test_p8_writer_and_discovery_agree_for_every_product():
 def test_p5_capability_is_probed_not_declared():
     """P5: a station-only tree reports only the station target; absences return None."""
     with tempfile.TemporaryDirectory() as tmp:
-        s = _senegal(data_root=tmp)
+        s = _tanzania(data_root=tmp)
         assert s.targets() == frozenset()          # nothing on disk yet
         d = s.forecast_dir(target="station", variable="precipitation",
                            year=2022, model=_MODEL)
@@ -478,7 +478,7 @@ def test_p6_open_raw_forecast_canonicalises_dim_order():
     canonical = ("station", "prediction_timedelta", "time")
     other_order = ("prediction_timedelta", "time", "station")
     with tempfile.TemporaryDirectory() as tmp:
-        s = _senegal(data_root=tmp)
+        s = _tanzania(data_root=tmp)
         d = s.forecast_dir(target="station", variable="precipitation",
                            year=2022, model=_MODEL)
         d.mkdir(parents=True, exist_ok=True)
@@ -495,7 +495,7 @@ def test_p6b_open_raw_forecast_is_a_noop_when_already_canonical():
     """P6b: a canonical file is returned untransposed and unchanged."""
     canonical = ("station", "prediction_timedelta", "time")
     with tempfile.TemporaryDirectory() as tmp:
-        s = _senegal(data_root=tmp)
+        s = _tanzania(data_root=tmp)
         d = s.forecast_dir(target="station", variable="precipitation",
                            year=2022, model=_MODEL)
         d.mkdir(parents=True, exist_ok=True)
@@ -519,7 +519,7 @@ def test_p6c_open_ignores_cell_methods_and_lead_hours():
     cm_b = "prediction_timedelta: trapezoidal sum (5 x 6hr samples) / 24"
     canonical = ("station", "prediction_timedelta", "time")
     with tempfile.TemporaryDirectory() as tmp:
-        s = _senegal(data_root=tmp)
+        s = _tanzania(data_root=tmp)
         d = s.forecast_dir(target="station", variable="precipitation",
                            year=2022, model=_MODEL)
         d.mkdir(parents=True, exist_ok=True)
@@ -535,7 +535,7 @@ def test_p6d_open_rejects_a_units_mismatch():
     """P6d: wrong units fail loudly rather than silently scoring the wrong quantity."""
     canonical = ("station", "prediction_timedelta", "time")
     with tempfile.TemporaryDirectory() as tmp:
-        s = _senegal(data_root=tmp)
+        s = _tanzania(data_root=tmp)
         d = s.forecast_dir(target="station", variable="precipitation",
                            year=2022, model=_MODEL)
         d.mkdir(parents=True, exist_ok=True)
@@ -583,12 +583,12 @@ def test_p7b_current_reads_env_at_call_time():
              for k in ("VERIFICATION_COUNTRY", "VERIFICATION_DATA_ROOT")}
     try:
         os.environ["VERIFICATION_DATA_ROOT"] = "/tmp/root-a"
-        os.environ["VERIFICATION_COUNTRY"] = "Senegal"
+        os.environ["VERIFICATION_COUNTRY"] = "Tanzania"
         a = CountryStore.current()
         os.environ["VERIFICATION_COUNTRY"] = "New Country"
         b = CountryStore.current()
-        assert a.country == "Senegal" and b.country == "New Country"
-        assert a.domain == "senegal" and b.domain == "new_country"
+        assert a.country == "Tanzania" and b.country == "New Country"
+        assert a.domain == "tanzania" and b.domain == "new_country"
     finally:
         for k, v in saved.items():
             if v is None:
@@ -663,13 +663,12 @@ def test_p4e_thresholds_and_bands_are_per_country():
     from verification.diagnostics import ALTITUDE_BANDS, altitude_bands, thresholds_for
     from verification.store import VARIABLES, exceedance_thresholds, has_exceedance
 
-    assert exceedance_thresholds("temperature_max", "Senegal") == (
-        37, 38, 39, 40, 41, 42, 43, 44, 45)
+    assert exceedance_thresholds("temperature_max", "Tanzania") == (30, 31, 32, 33, 34, 35)
     # a country with nothing configured falls back to the variable's own row
     assert exceedance_thresholds("temperature_max", "Nowhere") == \
         VARIABLES["temperature_max"].exceedance
-    # ...and one with no thresholds anywhere stays that way for every country
-    assert not has_exceedance("temperature_min", "Senegal")
+    # temperature_min has no code row: only the country's own ladder switches it on
+    assert exceedance_thresholds("temperature_min", "Tanzania") == (20, 22, 24, 26)
     assert not has_exceedance("temperature_min", "Nowhere")
 
     # the spec dict must NOT carry thresholds, or they freeze at import
@@ -679,9 +678,9 @@ def test_p4e_thresholds_and_bands_are_per_country():
     # end to end through the environment, both axes at once
     saved = os.environ.get("VERIFICATION_COUNTRY")
     try:
-        os.environ["VERIFICATION_COUNTRY"] = "Senegal"
-        assert thresholds_for("temperature_max") == [37, 38, 39, 40, 41, 42, 43, 44, 45]
-        assert ">100" in altitude_bands()
+        os.environ["VERIFICATION_COUNTRY"] = "Tanzania"
+        assert thresholds_for("temperature_max") == [30, 31, 32, 33, 34, 35]
+        assert ">1500" in altitude_bands()
         os.environ["VERIFICATION_COUNTRY"] = "Nowhere"
         assert altitude_bands() == ALTITUDE_BANDS
     finally:

@@ -88,7 +88,7 @@ def _clear_caches():
 
 
 def _one_level_root():
-    """A data root whose Senegal manifest has a single level (4 departments, no parents).
+    """A data root whose Tanzania manifest has a single level (4 districts, no parents).
 
     The data-tree manifest overrides the bundled two-level one, so this exercises the
     single-level path, which renders no dropdown.
@@ -97,9 +97,9 @@ def _one_level_root():
     import shapely
 
     root = Path(tempfile.mkdtemp())
-    regions = root / "senegal" / "assets" / "regions"
+    regions = root / "tanzania" / "assets" / "regions"
     regions.mkdir(parents=True)
-    rows = [{"DEP": dep, "geometry": shapely.box(-16 + i, 13, -15 + i, 14)}
+    rows = [{"DEP": dep, "geometry": shapely.box(33 + i, -6, 34 + i, -5)}
             for i, dep in enumerate(["Alpha", "Beta", "Gamma", "Delta"])]
     gpd.GeoDataFrame(rows, crs="EPSG:4326").to_file(regions / "units.shp")
     (regions / "regions.toml").write_text(
@@ -119,11 +119,11 @@ def test_w1_picker_renders_without_warnings_or_exceptions():
     if app is None:
         print("SKIP test_w1 (streamlit AppTest unavailable)")
         return
-    with _env(VERIFICATION_COUNTRY="Senegal"):
+    with _env(VERIFICATION_COUNTRY="Tanzania"):
         app.run()
         assert not app.exception, [str(e) for e in app.exception]
         assert not app.warning, [w.value for w in app.warning]
-        assert app.session_state["picked_region"] == "Senegal"
+        assert app.session_state["picked_region"] == "Tanzania"
 
 
 def test_w2_choosing_a_region_from_the_dropdown_does_not_raise():
@@ -137,12 +137,12 @@ def test_w2_choosing_a_region_from_the_dropdown_does_not_raise():
     if app is None:
         print("SKIP test_w2 (streamlit AppTest unavailable)")
         return
-    with _env(VERIFICATION_COUNTRY="Senegal"):
+    with _env(VERIFICATION_COUNTRY="Tanzania"):
         app.run()
         assert not app.exception, [str(e) for e in app.exception]
 
         box = app.selectbox[0]
-        target = next(o for o in box.options if o not in ("—", "Senegal"))
+        target = next(o for o in box.options if o not in ("—", "Tanzania"))
         box.set_value(target).run()
 
         assert not app.exception, [str(e) for e in app.exception]
@@ -159,10 +159,10 @@ def test_w3_the_two_widgets_never_disagree():
     if app is None:
         print("SKIP test_w3 (streamlit AppTest unavailable)")
         return
-    with _env(VERIFICATION_COUNTRY="Senegal"):
+    with _env(VERIFICATION_COUNTRY="Tanzania"):
         app.run()
         box = app.selectbox[0]
-        fine = next(o for o in box.options if o not in ("—", "Senegal"))
+        fine = next(o for o in box.options if o not in ("—", "Tanzania"))
 
         # dropdown wins, pills are cleared
         box.set_value(fine).run()
@@ -170,7 +170,7 @@ def test_w3_the_two_widgets_never_disagree():
         assert app.session_state["t_region_pick"] is None, app.session_state["t_region_pick"]
 
         # now a pill wins, and the dropdown falls back to its placeholder
-        province = next(p for p in app.get("button_group")[0].options if p != "Senegal")
+        province = next(p for p in app.get("button_group")[0].options if p != "Tanzania")
         app.get("button_group")[0].set_value(province).run()
         assert not app.exception, [str(e) for e in app.exception]
         assert app.session_state["picked_region"] == province
@@ -183,16 +183,16 @@ def test_w4_reset_returns_to_the_whole_country():
     if app is None:
         print("SKIP test_w4 (streamlit AppTest unavailable)")
         return
-    with _env(VERIFICATION_COUNTRY="Senegal"):
+    with _env(VERIFICATION_COUNTRY="Tanzania"):
         app.run()
         box = app.selectbox[0]
-        fine = next(o for o in box.options if o not in ("—", "Senegal"))
+        fine = next(o for o in box.options if o not in ("—", "Tanzania"))
         box.set_value(fine).run()
         assert app.session_state["picked_region"] == fine
 
         app.button[0].click().run()
         assert not app.exception, [str(e) for e in app.exception]
-        assert app.session_state["picked_region"] == "Senegal"
+        assert app.session_state["picked_region"] == "Tanzania"
         assert app.session_state["t_region_more"] == "—"
 
 
@@ -206,29 +206,29 @@ def test_w5_a_single_level_country_has_no_dropdown():
     if app is None:
         print("SKIP test_w5 (streamlit AppTest unavailable)")
         return
-    with _env(VERIFICATION_COUNTRY="Senegal", VERIFICATION_DATA_ROOT=_one_level_root()):
+    with _env(VERIFICATION_COUNTRY="Tanzania", VERIFICATION_DATA_ROOT=_one_level_root()):
         app.run()
         assert not app.exception, [str(e) for e in app.exception]
         assert len(app.selectbox) == 0, "a single-level country should render no dropdown"
         options = app.get("button_group")[0].options
-        assert list(options) == ["Senegal", "Alpha", "Beta", "Delta", "Gamma"], options
+        assert list(options) == ["Tanzania", "Alpha", "Beta", "Delta", "Gamma"], options
 
 
-def test_w6_senegal_regions_are_pills_and_departments_the_dropdown():
-    """W6: the real catalogue splits by level — 14 regions as pills, 45 departments below."""
+def test_w6_tanzania_regions_are_pills_and_districts_the_dropdown():
+    """W6: the real catalogue splits by level — 31 regions as pills, 170 districts below."""
     app = _app()
     if app is None:
         print("SKIP test_w6 (streamlit AppTest unavailable)")
         return
-    with _env(VERIFICATION_COUNTRY="Senegal"):
+    with _env(VERIFICATION_COUNTRY="Tanzania"):
         app.run()
         assert not app.exception, [str(e) for e in app.exception]
         pills = app.get("button_group")[0].options
-        assert pills[0] == "Senegal" and len(pills) == 1 + 14, pills
-        assert "Dakar (region)" in pills and "Pikine" not in pills
-        departments = [o for o in app.selectbox[0].options if o != "—"]
-        assert len(departments) == 45, departments
-        assert "Pikine" in departments and "Dakar (department)" in departments
+        assert pills[0] == "Tanzania" and len(pills) == 1 + 31, pills
+        assert "Arusha (region)" in pills and "Babati" not in pills
+        districts = [o for o in app.selectbox[0].options if o != "—"]
+        assert len(districts) == 170, districts
+        assert "Babati" in districts and "Arusha (district)" in districts
 
 
 def _run():

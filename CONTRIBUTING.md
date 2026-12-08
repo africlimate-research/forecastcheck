@@ -14,7 +14,7 @@ starts from it and goes back into it, usually within a few days:
 ```
 main ── feat/ghana       ── PR ──► main
 main ── feat/era5-truth  ── PR ──► main
-main ── fix/kenya-season ── PR ──► main
+main ── fix/tanzania-season ── PR ──► main
 ```
 
 - `main` stays up to date.
@@ -33,7 +33,7 @@ Start the name with what the change is, then a few words:
 | Prefix  | For                         | Example                      |
 | ------- | --------------------------- | ---------------------------- |
 | `feat/` | a new feature or country    | `feat/ghana`                 |
-| `fix/`  | a bug fix                   | `fix/kenya-season-months`    |
+| `fix/`  | a bug fix                   | `fix/tanzania-season-months`    |
 | `docs/` | documentation only          | `docs/setup-on-windows`      |
 
 Other prefixes are fine when none of these fit (`test/`, `ci/`, `chore/`).

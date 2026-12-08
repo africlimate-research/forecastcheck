@@ -34,10 +34,6 @@ from verification import config
 #: Regions and departments come from :mod:`verification.admin`, not from this table.
 REGION_COUNTRIES: dict[str, list[str] | None] = {
     "Africa": None,
-    "Senegal": ["Senegal"],
-    "Sierra Leone": ["Sierra Leone"],
-    "Kenya": ["Kenya"],
-    "Rwanda": ["Rwanda"],
     "Tanzania": ["Tanzania"],
 }
 

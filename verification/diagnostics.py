@@ -165,8 +165,8 @@ def station_raw_fc_root(model, year=DEFAULT_YEAR):
 def gridded_obs_path(year=DEFAULT_YEAR, variable="precipitation"):
     """Gridded obs file for a (year, variable), from the configured truth product.
 
-    e.g. Senegal/CHIRTS maximum temperature →
-    ``data/senegal/truth/chirts/gridded/temperature_max/{year}.nc``.
+    e.g. Tanzania/CHIRTS maximum temperature →
+    ``data/tanzania/truth/chirts/gridded/temperature_max/{year}.nc``.
     """
     return store().truth(target="gridded", variable=variable, year=year)
 

@@ -2,22 +2,20 @@
 # SPDX-License-Identifier: MIT
 """Deployment configuration — the single knob that makes this a per-agency platform.
 
-One env var, ``VERIFICATION_COUNTRY`` (e.g. ``"Senegal"``), scopes a local deployment to
-one met agency. It drives both the on-disk **domain** path segment (``data/senegal/...``)
+One env var, ``VERIFICATION_COUNTRY`` (``"Tanzania"``), scopes a local deployment to
+the met agency. It drives both the on-disk **domain** path segment (``data/tanzania/...``)
 and the UI's Region dropdown (the country + its regions). Unset ⇒ domain ``africa`` and
 the REGION_COUNTRIES list.
 
 ``country()`` reads at call time (not import) so a deployment sets it before launch and
 tests can vary it.
 
-**Countries are files, not branches.** Every country's settings live in one committed
-file, ``deployments/{name}.toml`` (e.g. ``senegal``), all on
-``main``, so a change to the platform reaches every country at once. A machine runs as
-ONE of them, named by :func:`deployment_name` (the git-ignored ``.deployment`` file, or
-``VERIFICATION_DEPLOYMENT``). Each launch entry point calls
+**The country is a file.** Its settings live in one committed file,
+``deployments/tanzania.toml``. A machine runs as the country named by
+:func:`deployment_name` (``VERIFICATION_DEPLOYMENT``, else the git-ignored ``.deployment``
+file, else :data:`DEFAULT_DEPLOYMENT`). Each launch entry point calls
 :func:`apply_deployment_defaults` once, before anything reads the config, to seed the env
-vars from that file — see that function. No selection is the pan-African / development
-build.
+vars from that file — see that function. ``none`` selects no country (the test suite).
 """
 from __future__ import annotations
 
@@ -26,17 +24,19 @@ from pathlib import Path
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
-#: One file per country, named by the country's id: ``deployments/senegal.toml``.
+#: One file per country, named by the country's id: ``deployments/tanzania.toml``.
 DEPLOYMENTS_DIR = _REPO_ROOT / "deployments"
 
 #: This machine's country: one line naming a file in :data:`DEPLOYMENTS_DIR`
-#: (``senegal``). Written once when the machine is set up, and git-ignored, so a
+#: (``tanzania``). Written once when the machine is set up, and git-ignored, so a
 #: ``git pull`` never changes which country a machine runs as.
 _SELECTION_FILE = _REPO_ROOT / ".deployment"
 
+#: The country a machine runs as when nothing selects one.
+DEFAULT_DEPLOYMENT = "tanzania"
+
 #: The ``VERIFICATION_DEPLOYMENT`` value that means "no country", overriding the
-#: machine's ``.deployment`` (the pan-African build; ``tests/conftest.py`` pins the suite
-#: to it). An empty value already means "unset", so "no country" needs a name of its own.
+#: machine's ``.deployment`` (``tests/conftest.py`` pins the suite to it). An empty value already means "unset", so "no country" needs a name of its own.
 NO_DEPLOYMENT = "none"
 
 
@@ -51,7 +51,7 @@ def slug(name: str | None) -> str:
 
     Lowercased with internal whitespace collapsed to underscores, so a multi-word
     country becomes one path segment (``"New Country"`` -> ``new_country``) rather
-    than a segment containing a space. ``"Senegal"`` -> ``senegal``.
+    than a segment containing a space. ``"Tanzania"`` -> ``tanzania``.
     """
     if not name or not str(name).strip():
         return "africa"
@@ -102,21 +102,22 @@ def available_deployments() -> tuple[str, ...]:
 
 
 def deployment_name() -> str | None:
-    """The country this process runs as, or None for the pan-African build.
+    """The country this process runs as, or None when ``none`` is selected.
 
-    ``VERIFICATION_DEPLOYMENT`` wins (a shell, a test, a second country on one
-    machine); otherwise the machine's ``.deployment`` file; ``none`` in either means no
-    country. Read at call time, like :func:`country`.
+    ``VERIFICATION_DEPLOYMENT`` wins (a shell, a test); otherwise the machine's
+    ``.deployment`` file; otherwise :data:`DEFAULT_DEPLOYMENT`. ``none`` in either means
+    no country. Read at call time, like :func:`country`.
     """
     value = os.environ.get("VERIFICATION_DEPLOYMENT", "").strip()
     if not value and _SELECTION_FILE.exists():
         lines = (ln.strip() for ln in _SELECTION_FILE.read_text().splitlines())
         value = next((ln for ln in lines if ln and not ln.startswith("#")), "")
-    return None if value in ("", NO_DEPLOYMENT) else value
+    value = value or DEFAULT_DEPLOYMENT
+    return None if value == NO_DEPLOYMENT else value
 
 
 def deployment_path(name: str) -> Path:
-    """The file of the country called ``name`` (``senegal`` → ``deployments/senegal.toml``).
+    """The file of the country called ``name`` (``tanzania`` → ``deployments/tanzania.toml``).
 
     Raises ``ValueError``, listing the countries that exist, when there is none: a
     misspelt name must stop the launch rather than run the platform unconfigured — or,

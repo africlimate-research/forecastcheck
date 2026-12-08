@@ -23,5 +23,5 @@ text.txt
 threshold_commands.txt
 uv.lock
 
-# This machine's country (deployments/{name}.toml): echo senegal > .deployment
+# This machine's country (deployments/{name}.toml): echo tanzania > .deployment (the default)
 .deployment

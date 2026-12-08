@@ -7,8 +7,8 @@ Runs standalone (``python tests/test_reliability_bins.py``) or under pytest.
 Bands used to be plain quantile edges of the pool being scored. That had two problems, and
 only one of them was about roll-up.
 
-The roll-up problem: quantile edges differ per pool, so bin 3 of Podor covered a different
-probability interval than bin 3 of Bakel and the two could not be added to get their
+The roll-up problem: quantile edges differ per pool, so bin 3 of Karatu covered a different
+probability interval than bin 3 of Bagamoyo and the two could not be added to get their
 parent. Deriving one set of edges per (threshold, altitude) — from the whole pool, shared
 by every region and month — fixes that, because those are the only axes ever summed over.
 
