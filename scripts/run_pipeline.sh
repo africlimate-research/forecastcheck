@@ -17,7 +17,7 @@
 #   ./scripts/run_pipeline.sh --variable temperature_min --product era5
 #   ./scripts/run_pipeline.sh --full                  everything
 #
-# Training is ONE rule for every country and model: the years 2016-2021. Each model trains
+# Training is ONE rule for every model: the years 2016-2021. Each model trains
 # on the ones it has data for (IFS starts in 2018, so it trains on 2018-2021); a test year
 # must come after them. Every truth on disk is scored: the public one(s), and national
 # data added with fetch_country.sh --from, gridded or at gauges.

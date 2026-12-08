@@ -22,10 +22,6 @@ main ── fix/tanzania-season ── PR ──► main
 - Conflicts stay small.
 - Each branch is deleted after merging (GitHub does this automatically).
 
-**Countries are files, not branches.** A country is a `deployments/{name}.toml` file plus its
-admin boundaries and settings, merged into `main` like any other change. Never keep a
-long-lived branch per country: it drifts from `main`, and fixes stop reaching it.
-
 ### Branch names
 
 Start the name with what the change is, then a few words:

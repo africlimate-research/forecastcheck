@@ -210,7 +210,7 @@ local disk: see the README, "Using your own national data".
 
 Each run does three stages — raw skill, IDR calibration, calibrated skill — and every
 truth on disk is used: IMERG for rainfall, CHIRTS for Tmax (and Tmin when asked for). `--year 2025`
-tests one more year with the same training. Training follows one rule for every country:
+tests one more year with the same training. Training follows one rule:
 the years 2016–2021, each model on the ones it has. The pipeline runs every model it finds
 on disk (all five for rain and Tmax, GraphCast and IFS for Tmin), and a year or lead a
 model lacks is skipped with a note, not an error. A model with no training year on disk
