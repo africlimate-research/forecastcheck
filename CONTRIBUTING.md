@@ -76,7 +76,7 @@ the pull request from there — everything else is the same.
 
 ## Setting up
 
-See the README's *Installation*. In short, with conda (Linux, macOS, DGX Spark):
+See the README's *Installation*. In short, with conda (Linux, macOS):
 
 ```bash
 conda env create -f environment.yml

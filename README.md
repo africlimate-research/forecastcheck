@@ -31,7 +31,7 @@ a number.
 ## Installation
 
 Needs [Miniforge](https://github.com/conda-forge/miniforge) (conda). Works on Linux
-(including the DGX Spark) and macOS.
+(x86-64 and arm64) and macOS.
 
 ```bash
 git clone https://github.com/africlimate-research/forecastcheck.git

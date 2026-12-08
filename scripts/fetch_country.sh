@@ -29,7 +29,7 @@
 # finds. Other folders in the bucket are not fetched: ForecastCheck cannot read them.
 #
 # Access. A private bucket is read with Google Cloud credentials, referenced by PATH only:
-#   export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json   # e.g. on the DGX Spark
+#   export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json
 # The script then also points CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE at the same file so
 # gcloud uses it. It never reads, prints or copies the key. Without that variable, gcloud
 # uses whoever is signed in (`gcloud auth login`). Needs the Google Cloud CLI (`gcloud`),
@@ -124,7 +124,7 @@ else
       exit 1; }
     export CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE="${CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE:-$GOOGLE_APPLICATION_CREDENTIALS}"
   fi
-  # Download every file whole. On a machine with 4+ CPUs (the DGX Spark) gcloud splits a
+  # Download every file whole. On a machine with 4+ CPUs gcloud splits a
   # file above 10 MB into slices, which it can verify only with the google-crc32c
   # library; without it, it SKIPS the file. A forecast file is 12-20 MB.
   # Whole files are verified by MD5, which needs nothing extra. A value you set wins.
