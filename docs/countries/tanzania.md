@@ -1,7 +1,7 @@
 # Tanzania (TMA)
 
 Tanzania Meteorological Authority. This page takes you from a fresh machine to the
-dashboard, step by step, **with conda only** — no Docker.
+dashboard, step by step, with conda.
 
 ## What is verified against what
 
@@ -238,7 +238,7 @@ In **`config/verification.toml`** under `[Tanzania.*]`:
 
 | | |
 |---|---|
-| Rain thresholds | 1, 5, 10 … 60 mm/day (13 rungs, the same as Kenya and Rwanda) |
+| Rain thresholds | 1, 5, 10 … 60 mm/day (13 rungs) |
 | Tmax thresholds | 30, 31, 32, 33, 34, 35 °C |
 | Tmin thresholds | 20, 22, 24, 26 °C (warm nights) |
 | Seasons | `ond` Oct–Dec (Vuli) · `ndjfma` Nov–Apr (Msimu) · `mam` Mar–May (Masika) · `jjas` Jun–Sep (cool dry) (plus `yearly`) |
@@ -274,7 +274,7 @@ Read once before quoting a number.
   of a daily model's samples, so its scores are noisier — and its calibration trains on
   fewer days: 6 × 91 for each. IFS trains on 2018–2021 only.
 - **No AIFS or FGN for Tmin** in TMA's folder.
-- **The elevation map is ETOPO1 bedrock** at 1 arc-minute (the same source as Kenya's),
+- **The elevation map is ETOPO1 bedrock** at 1 arc-minute,
   interpolated to each grid (0.05° for temperature, 0.1° for rain). Kilimanjaro's summit cells read ~5,100 m; the top band
   starts at 1,500 m and holds the Southern Highlands, Kilimanjaro, Meru and the Usambaras.
 - **Small districts cannot carry a threshold curve.** 21 of 170 districts have fewer than

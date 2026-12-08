@@ -149,14 +149,14 @@ def _geo(rows, ntime=5, t0="2022-01-01", hour=0, gauge="station"):
 
 def test_align_disambiguates_duplicate_names_by_coords():
     """Two stations share a name; the gauge coords disambiguate the pairing."""
-    fc = _geo([("Ndiaye", 7.88, 39.62, 0.0), ("Matam", 7.75, 38.5, 0.0),
-               ("Ndiaye", 7.13, 40.05, 0.0)], gauge="station")
-    obs = _geo([("Ndiaye", 7.13, 40.05, 30.0), ("Ndiaye", 7.88, 39.62, 10.0),
-                ("Matam", 7.75, 38.5, 20.0)], gauge="obs")        # shuffled
+    fc = _geo([("Kibaha", 7.88, 39.62, 0.0), ("Babati", 7.75, 38.5, 0.0),
+               ("Kibaha", 7.13, 40.05, 0.0)], gauge="station")
+    obs = _geo([("Kibaha", 7.13, 40.05, 30.0), ("Kibaha", 7.88, 39.62, 10.0),
+                ("Babati", 7.75, 38.5, 20.0)], gauge="obs")        # shuffled
 
     fc2, obs2 = align_stations(fc, obs)
 
-    # obs reordered onto fc: Ndiaye@39.62→10, Matam→20, Ndiaye@40.05→30
+    # obs reordered onto fc: Kibaha@39.62→10, Babati→20, Kibaha@40.05→30
     assert list(obs2.isel(time=0).values) == [10.0, 20.0, 30.0]
 
 
@@ -221,7 +221,7 @@ def test_load_obs_converts_mm_day_to_mm_hr(tmp_path=None):
         {"total_precipitation_rate": (("time", "station"),
                                       np.array([[24.0, 48.0]] * 4))},
         coords={"time": time, "station": ["SNPOD001", "SNMAT001"],
-                "name": ("station", ["Podor", "Matam"]),
+                "name": ("station", ["Karatu", "Babati"]),
                 "n_valid": ("station", [365, 120])},
     )
     obs["total_precipitation_rate"].attrs["units"] = "mm/day"
@@ -233,7 +233,7 @@ def test_load_obs_converts_mm_day_to_mm_hr(tmp_path=None):
 
     assert float(da.isel(time=0, station=0)) == 1.0     # 24 mm/day -> 1 mm/hr
     assert float(da.isel(time=0, station=1)) == 2.0     # 48 mm/day -> 2 mm/hr
-    assert list(da["name"].values) == ["Podor", "Matam"]
+    assert list(da["name"].values) == ["Karatu", "Babati"]
     assert list(da["n_valid"].values) == [365, 120]
 
 

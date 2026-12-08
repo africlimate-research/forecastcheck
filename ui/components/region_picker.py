@@ -5,7 +5,7 @@
 One widget, shared by every page. ``st.pills`` renders every option as a button, so the
 catalogue's hierarchy splits the list:
 
-* **pills** — the country and its top level (Senegal's 14 regions).
+* **pills** — the country and its top level (Tanzania's regions).
 * **a searchable dropdown** — every finer level (the 45 departments), collapsed by
   default. When the finest level *is* the top one it is not rendered at all.
 

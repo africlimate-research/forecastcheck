@@ -42,8 +42,8 @@ def test_temperature_spec_disables_precip_assumptions():
     assert s["exceedance_units"] == "degC"
     from verification.store import exceedance_thresholds
     assert list(exceedance_thresholds("temperature_max", "Atlantis")) == [37, 38, 39, 40]
-    assert list(exceedance_thresholds("temperature_max", "Senegal")) == [
-        37, 38, 39, 40, 41, 42, 43, 44, 45]
+    assert list(exceedance_thresholds("temperature_max", "Tanzania")) == [
+        30, 31, 32, 33, 34, 35]
     # All three temperature reductions store the SAME in-file name, so the variable
     # segment of the path is the only thing distinguishing max from min from mean.
     # The spec therefore carries the in-file name only; the tree is keyed by the
@@ -82,7 +82,7 @@ def test_cli_accepts_a_threshold_override(tmp_path, monkeypatch):
     from calibration import run
 
     # set through monkeypatch so main()'s deployment defaults cannot leak into later tests
-    monkeypatch.setenv("VERIFICATION_COUNTRY", "Senegal")
+    monkeypatch.setenv("VERIFICATION_COUNTRY", "Tanzania")
     monkeypatch.setenv("VERIFICATION_DATA_ROOT", str(tmp_path))
     assert run.main(["--variable", "temperature_max", "--leads", "",
                      "--threshold", "37", "38"]) == 0

@@ -4,7 +4,7 @@
 #
 # Run the pipeline for this machine's country (the one named in .deployment, or
 # VERIFICATION_DEPLOYMENT): raw metrics -> IDR calibration -> calibrated metrics and
-# threshold curves. The lesson (docs/demo5/) explains each stage; this runs them.
+# threshold curves. docs/countries/tanzania.md explains each stage; this runs them.
 #
 # By default it runs a QUICK slice, a few minutes even for a big country, so a class can
 # run it and see the dashboard: test year 2022, lead days 1 and 3, and for the Heat track
@@ -55,23 +55,17 @@ data_source=$(sed -n 3p <<< "$resolved")
 
 die() { echo "!! $*" >&2; exit 2; }
 
-# Each country's study: the variables it verifies (--full runs them all), what the quick
+# The country's study: the variables it verifies (--full runs them all), what the quick
 # slice keeps, and optional variables that run only when asked for with --variable.
 optional_variables=""
 case "$country" in
-  senegal|sierra_leone)
-    all_variables="temperature_max temperature_min"
-    quick_variables="temperature_max"; quick_product="chirts" ;;
-  kenya|rwanda)
-    all_variables="precipitation"
-    quick_variables="precipitation"; quick_product="" ;;   # every truth: they are small
   tanzania)
     # Rainfall against IMERG and Tmax against CHIRTS, in the quick slice and in --full.
     # Tmin (CHIRTS) is not a default: it runs only with --variable temperature_min.
     all_variables="precipitation temperature_max"
     optional_variables="temperature_min"
     quick_variables="precipitation temperature_max"; quick_product="" ;;   # each its own truth
-  africa) die "no country selected: write one to .deployment first, e.g. echo senegal > .deployment" ;;
+  africa) die "no country selected: write one to .deployment first, echo tanzania > .deployment" ;;
   *)      die "no pipeline is written for '$country' yet: run the steps from its page in docs/countries/" ;;
 esac
 

@@ -6,11 +6,11 @@ Runs standalone (``python tests/test_partition.py``) or under pytest.
 
 Summing children's counts to get a parent is exact **only** if the children are disjoint
 and exhaustive over the parent. These tests assert exactly that, first structurally on
-synthetic geometry and then on a 0.05 degree grid over Senegal (the CHIRTS resolution),
-where the Natural Earth country mask and the department polygons disagree along the border.
+synthetic geometry and then on a 0.05 degree grid over Tanzania (the CHIRTS resolution),
+where the Natural Earth country mask and the district polygons disagree along the border.
 
 The country mask is **not** redefined — it is partitioned, with the border cells that
-fall in no department going to the reserved ``unassigned`` region. If the labelled set ever
+fall in no district going to the reserved ``unassigned`` region. If the labelled set ever
 stops matching the Natural Earth mask cell-for-cell, every national number has moved.
 """
 import os
@@ -50,10 +50,10 @@ class _env:
         return False
 
 
-def _senegal_grid():
-    """(lon, lat) of a regular 0.05 degree grid covering Senegal — no data tree needed."""
-    return (np.round(np.arange(-17.6, -11.3, 0.05), 4),
-            np.round(np.arange(12.3, 16.75, 0.05), 4))
+def _tanzania_grid():
+    """(lon, lat) of a regular 0.05 degree grid covering Tanzania — no data tree needed."""
+    return (np.round(np.arange(29.3, 40.5, 0.05), 4),
+            np.round(np.arange(-11.8, -0.9, 0.05), 4))
 
 
 def _boxes_catalogue():
@@ -95,17 +95,17 @@ def test_p1_leaves_are_disjoint_and_exhaustive_over_the_scope():
     assert set(labels.tolist()) <= valid
 
 
-def test_p2_senegal_grid_partitions_the_country_mask_exactly():
+def test_p2_tanzania_grid_partitions_the_country_mask_exactly():
     """The gate: the labelled set IS the Natural Earth mask, cell for cell.
 
     Not 'close to' — identical. If this fails, `country = union of children` has crept
     back in and every national number has shifted by the border cells.
     """
-    lon, lat = _senegal_grid()
-    with _env(VERIFICATION_COUNTRY="Senegal"):
+    lon, lat = _tanzania_grid()
+    with _env(VERIFICATION_COUNTRY="Tanzania"):
         cat = admin.catalogue_for()
         labels = admin.assign_grid(cat, lon, lat)
-        country = np.asarray(rg._country_keep("Senegal", lon, lat, "lat", "lon"), bool)
+        country = np.asarray(rg._country_keep("Tanzania", lon, lat, "lat", "lon"), bool)
 
         assert labels.dtype == np.int16, labels.dtype
         assert labels.shape == (lat.size, lon.size), labels.shape
@@ -115,8 +115,8 @@ def test_p2_senegal_grid_partitions_the_country_mask_exactly():
         index = admin.leaf_index(cat)
         counts = {r.id: int((labels == index[r.id]).sum()) for r in cat.leaves()}
         empty = [k for k, n in counts.items() if n == 0 and k != admin.UNASSIGNED_ID]
-        # Guediawaye (~13 km2, in Dakar) is smaller than one 0.05 degree cell
-        assert set(empty) <= {"dakar.guediawaye"}, f"departments with no cell: {empty}"
+        # Mjini (Zanzibar town, ~16 km2) is smaller than one 0.05 degree cell
+        assert set(empty) <= {"mjini_magharibi.mjini"}, f"districts with no cell: {empty}"
         # the leaves account for the whole national pool, with nothing left over
         assert sum(counts.values()) == int(country.sum())
 
@@ -124,14 +124,14 @@ def test_p2_senegal_grid_partitions_the_country_mask_exactly():
 def test_p3_cells_outside_the_country_are_never_labelled():
     """Out-of-domain cells stay OUTSIDE, so they cannot leak into any region's pool.
 
-    A department polygon may claim cells the Natural Earth mask excludes; those must not be
+    A district polygon may claim cells the Natural Earth mask excludes; those must not be
     picked up just because a shapefile claims them — the domain is the country mask.
     """
-    lon, lat = _senegal_grid()
-    with _env(VERIFICATION_COUNTRY="Senegal"):
+    lon, lat = _tanzania_grid()
+    with _env(VERIFICATION_COUNTRY="Tanzania"):
         cat = admin.catalogue_for()
         labels = admin.assign_grid(cat, lon, lat)
-        country = np.asarray(rg._country_keep("Senegal", lon, lat, "lat", "lon"), bool)
+        country = np.asarray(rg._country_keep("Tanzania", lon, lat, "lat", "lon"), bool)
 
         import shapely
         lon2d, lat2d = np.meshgrid(lon, lat)
@@ -142,17 +142,17 @@ def test_p3_cells_outside_the_country_are_never_labelled():
             "a cell outside the country mask must stay unlabelled"
 
 
-def test_p4_gauges_land_in_their_department():
-    """Stations use the same partition: a gauge inside Senegal gets its department."""
-    with _env(VERIFICATION_COUNTRY="Senegal"):
+def test_p4_gauges_land_in_their_district():
+    """Stations use the same partition: a gauge inside Tanzania gets its district."""
+    with _env(VERIFICATION_COUNTRY="Tanzania"):
         cat = admin.catalogue_for()
         index = admin.leaf_index(cat)
-        lons = np.array([-14.96, -12.18, -16.58])       # Podor, Kedougou, Banjul
-        lats = np.array([16.50, 12.56, 13.45])
+        lons = np.array([35.74, 36.68, 36.82])          # Dodoma, Arusha, Nairobi
+        lats = np.array([-6.17, -3.37, -1.29])
         labels = admin.assign_points(cat, lons, lats)
-        assert labels[0] == index["saint_louis.podor"], labels
-        assert labels[1] == index["kedougou.kedougou"], labels
-        assert labels[2] == admin.OUTSIDE, labels       # The Gambia, inside the outline
+        assert labels[0] == index["dodoma.dodoma_urban"], labels
+        assert labels[1] == index["arusha.arusha_urban"], labels
+        assert labels[2] == admin.OUTSIDE, labels       # Kenya, outside the country
 
 
 def test_p5_assignment_is_deterministic_and_cached():
@@ -162,8 +162,8 @@ def test_p5_assignment_is_deterministic_and_cached():
     reordering would change every count. The cache matters because the pipeline asks once
     per lead and the dashboard once per render.
     """
-    lon, lat = _senegal_grid()
-    with _env(VERIFICATION_COUNTRY="Senegal"):
+    lon, lat = _tanzania_grid()
+    with _env(VERIFICATION_COUNTRY="Tanzania"):
         cat = admin.catalogue_for()
         first = admin.assign_grid(cat, lon, lat)
         second = admin.assign_grid(cat, lon, lat)
@@ -186,8 +186,8 @@ def test_p6_concurrent_assignment_does_not_crash():
     """
     from concurrent.futures import ThreadPoolExecutor
 
-    lon, lat = _senegal_grid()
-    with _env(VERIFICATION_COUNTRY="Senegal"):
+    lon, lat = _tanzania_grid()
+    with _env(VERIFICATION_COUNTRY="Tanzania"):
         admin.clear_cache()
         cat = admin.catalogue_for()
 

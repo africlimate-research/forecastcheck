@@ -559,10 +559,10 @@ def test_k1_domain_from_country_env():
     from verification import config
     os.environ.pop("VERIFICATION_COUNTRY", None)
     assert config.country() is None and config.domain() == "africa"
-    os.environ["VERIFICATION_COUNTRY"] = "Senegal"
+    os.environ["VERIFICATION_COUNTRY"] = "Tanzania"
     try:
-        assert config.country() == "Senegal"
-        assert config.domain() == "senegal"
+        assert config.country() == "Tanzania"
+        assert config.domain() == "tanzania"
     finally:
         os.environ.pop("VERIFICATION_COUNTRY", None)
 
@@ -580,10 +580,10 @@ def test_k2_output_path_uses_domain():
     from verification.diagnostics import output_path
     os.environ.pop("VERIFICATION_COUNTRY", None)
     assert "/africa/" in str(output_path("roc", 120))
-    os.environ["VERIFICATION_COUNTRY"] = "Senegal"
+    os.environ["VERIFICATION_COUNTRY"] = "Tanzania"
     try:
         p = str(output_path("roc", 120))
-        assert "/senegal/" in p and "/africa/" not in p
+        assert "/tanzania/" in p and "/africa/" not in p
         # an explicit outdir IS the root, verbatim
         assert str(output_path("roc", 120, "out")).startswith("out/")
     finally:
@@ -596,14 +596,14 @@ def test_k3_region_filter_by_country():
     from ui.utils import regions
     os.environ.pop("VERIFICATION_COUNTRY", None)
     assert regions.available_regions() == list(regions.REGION_COUNTRIES)
-    os.environ["VERIFICATION_COUNTRY"] = "senegal"   # lower-case → matched case-insensitively
+    os.environ["VERIFICATION_COUNTRY"] = "tanzania"  # lower-case → matched case-insensitively
     try:
         regs = regions.available_regions()
-        assert regs[0] == "Senegal"                            # whole country first
+        assert regs[0] == "Tanzania"                           # whole country first
         # both levels follow; a name used at both is qualified by its level noun
-        assert {"Pikine", "Podor", "Dakar (region)", "Dakar (department)"} <= set(regs)
-        assert len(regs) == 1 + 14 + 45
-        assert regions.default_region() == "Senegal"
+        assert {"Babati", "Bagamoyo", "Arusha (region)", "Arusha (district)"} <= set(regs)
+        assert len(regs) == 1 + 31 + 170
+        assert regions.default_region() == "Tanzania"
     finally:
         os.environ.pop("VERIFICATION_COUNTRY", None)
 
@@ -621,14 +621,14 @@ def test_k5_deployment_defaults_seed_env_without_override():
     from pathlib import Path
     from verification import config
 
-    # Senegal's committed file names its country and no results root.
-    senegal = config.deployment_defaults(config.deployment_path("senegal"))
-    assert senegal.get("country") == "Senegal"
-    assert "data_dir" not in senegal
+    # Tanzania's committed file names its country and no results root.
+    tanzania = config.deployment_defaults(config.deployment_path("tanzania"))
+    assert tanzania.get("country") == "Tanzania"
+    assert "data_dir" not in tanzania
 
     with tempfile.TemporaryDirectory() as tmp:
         f = Path(tmp) / "deployment.toml"
-        f.write_text('country = "Senegal"\ntruth_product = "era5"\n'
+        f.write_text('country = "Tanzania"\ntruth_product = "era5"\n'
                      'data_root = "data"\n')
         keys = ("VERIFICATION_COUNTRY", "VERIFICATION_TRUTH_PRODUCT",
                 "VERIFICATION_DATA_ROOT", "VERIFICATION_DATA_DIR")
@@ -637,7 +637,7 @@ def test_k5_deployment_defaults_seed_env_without_override():
             for k in keys:
                 os.environ.pop(k, None)
             config.apply_deployment_defaults(f)                 # unset → filled from file
-            assert os.environ["VERIFICATION_COUNTRY"] == "Senegal"
+            assert os.environ["VERIFICATION_COUNTRY"] == "Tanzania"
             assert os.environ["VERIFICATION_TRUTH_PRODUCT"] == "era5"
             dr = os.environ["VERIFICATION_DATA_ROOT"]
             assert Path(dr).is_absolute() and dr.endswith("data")

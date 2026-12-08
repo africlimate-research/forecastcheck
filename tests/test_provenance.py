@@ -123,15 +123,15 @@ def test_e5_write_dataset_stamps_and_discovery_still_works():
 
 
 def _write_station_tree(root: Path, product: str = "gauges") -> None:
-    """A tiny synthetic gauge tree under ``root/senegal``: three stations, 2020-2022.
+    """A tiny synthetic gauge tree under ``root/tanzania``: three stations, 2020-2022.
 
     Forecast (station, prediction_timedelta, time) in mm/hr, gauges in mm/day, laid
     out exactly where the store looks, so the real calibration driver can run on it.
     """
     import pandas as pd
 
-    names = ["Podor", "Matam", "Kedougou"]
-    lats, lons = [16.65, 15.66, 12.56], [-14.96, -13.26, -12.18]
+    names = ["Arusha", "Dodoma", "Mbeya"]
+    lats, lons = [-3.37, -6.17, -8.90], [36.68, 35.74, 33.46]
     rng = np.random.default_rng(0)
     for year in (2020, 2021, 2022):
         time = pd.date_range(f"{year}-01-01", f"{year}-12-31", freq="D")
@@ -139,7 +139,7 @@ def _write_station_tree(root: Path, product: str = "gauges") -> None:
         fc = obs / 24.0 * rng.uniform(0.5, 1.5, size=obs.shape)            # mm/hr
         stn = {"station": np.arange(3), "name": ("station", names),
                "lat": ("station", lats), "lon": ("station", lons)}
-        f = (root / "senegal/forecast/station/precipitation" / str(year)
+        f = (root / "tanzania/forecast/station/precipitation" / str(year)
              / "graphcast" / "24h.nc")
         f.parent.mkdir(parents=True, exist_ok=True)
         da = xr.DataArray(fc.T[:, None, :], dims=("station", "prediction_timedelta", "time"),
@@ -147,7 +147,7 @@ def _write_station_tree(root: Path, product: str = "gauges") -> None:
                                   "prediction_timedelta": [np.timedelta64(30, "h")]},
                           attrs={"units": "mm/hr"})
         da.to_dataset(name="precipitation").to_netcdf(f)
-        o = root / "senegal/truth" / product / "station/precipitation" / f"{year}.nc"
+        o = root / "tanzania/truth" / product / "station/precipitation" / f"{year}.nc"
         o.parent.mkdir(parents=True, exist_ok=True)
         xr.Dataset({"total_precipitation_rate": (("time", "station"), obs,
                                                  {"units": "mm/day"})},
@@ -174,7 +174,7 @@ def test_e6_provenance_agrees_with_the_file_it_describes():
         _write_station_tree(Path(tmp))
         try:
             os.environ["VERIFICATION_DATA_ROOT"] = tmp
-            os.environ["VERIFICATION_COUNTRY"] = "Senegal"
+            os.environ["VERIFICATION_COUNTRY"] = "Tanzania"
             os.environ.pop("VERIFICATION_TRUTH_PRODUCT", None)
             out, result = rs.calibrate_lead(
                 "graphcast", 1, [2020, 2021], 2022,

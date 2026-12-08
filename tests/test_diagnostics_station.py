@@ -90,7 +90,7 @@ def test_build_samples_station_pools_and_stratifies_by_elevation():
     tmp = Path(tempfile.mkdtemp())
     fc_root = tmp / "idr"; fc_root.mkdir()
     # canonical per-station identity (IDR-file order)
-    names = np.array(["Podor", "Matam", "Kedougou"])
+    names = np.array(["Karatu", "Babati", "Mbeya"])
     lats = np.array([16.6, 15.6, 12.5]); lons = np.array([-15.0, -13.3, -12.2])
     elev = np.array([500.0, 1500.0, 2500.0])               # bands 0-1000, 1000-2000, 2000-3000
     _write_station_idr(fc_root / "24h.nc", names, lats, lons, elev, ntime=4)
@@ -104,10 +104,10 @@ def test_build_samples_station_pools_and_stratifies_by_elevation():
 
     # one (threshold, band) per axis combination
     assert (20, "all") in samples.pairs
-    # band "0-1000" must contain only station 0 (Podor, 500 m): 4 days × 1 station
+    # band "0-1000" must contain only station 0 (Karatu, 500 m): 4 days × 1 station
     p, o = samples.pairs[(20, "0-1000")]
     assert p.shape == o.shape == (4,)
-    # Podor daily mm/day = [50, 0, 25, 5]; events > 20 → [1,0,1,0]
+    # Karatu daily mm/day = [50, 0, 25, 5]; events > 20 → [1,0,1,0]
     assert list(o) == [1, 0, 1, 0]
 
 

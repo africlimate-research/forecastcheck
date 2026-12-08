@@ -164,11 +164,11 @@ def test_e8_real_curve_files_agree_across_all_three_metrics():
     readers is looking at the wrong array.
     """
     from verification import config
-    base = (config.data_root() / "senegal/diagnostics/graphcast-idr/temperature_max/chirts"
+    base = (config.data_root() / "tanzania/diagnostics/graphcast-idr/temperature_max/chirts"
             "/gridded/{m}/2022/24h.nc")
     paths = {m: Path(str(base).format(m=m)) for m in ("roc", "reliability", "cost_loss")}
     if not all(p.exists() for p in paths.values()):
-        pytest.skip("Senegal curve tree not present")
+        pytest.skip("Tanzania curve tree not present")
     got = {}
     for m, p in paths.items():
         with xr.open_dataset(p) as ds:

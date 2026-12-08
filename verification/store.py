@@ -41,8 +41,8 @@ Product is deliberately **not** a per-country constant, and neither axis is ever
 branch on the country's name. Which products a country *has* is probed from disk
 (:meth:`products`). Which one a *run writes to* is read off the same disk by
 :func:`resolve_product` unless it is explicitly configured — **per target**, so
-**specifying the country is enough** whenever a target has one product. Senegal holds
-two gridded products (``chirts`` and ``era5``), so a run there names one with ``--product``.
+**specifying the country is enough** whenever a target has one product. A target held
+by two gridded products names one with ``--product``.
 
 **Ground truth is exposed at the ENGINE tier only** — narrow, single-variable,
 QC-applied. The archive tier (all variables, QC flags, provenance) is deliberately
@@ -609,7 +609,7 @@ class CountryStore:
 
     @property
     def domain(self) -> str:
-        """The path slug for this country (``senegal``; ``africa`` when unscoped)."""
+        """The path slug for this country (``tanzania``; ``africa`` when unscoped)."""
         return self.layout.domain
 
     # ── inputs ───────────────────────────────────────────────────────────────

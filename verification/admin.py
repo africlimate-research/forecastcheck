@@ -88,7 +88,7 @@ class Region:
     is the leaf name alone, for display; :meth:`RegionCatalogue.display_label` adds the
     parent in parentheses only where the bare name is ambiguous.
 
-    ``level`` is the source's own admin level (2 = Senegal's departments).
+    ``level`` is the source's own admin level (2 = Tanzania's districts).
     """
 
     id: str
@@ -180,7 +180,7 @@ class RegionCatalogue:
     def id_for(self, name: str) -> str | None:
         """Resolve a user-facing region name to its id, or None if this country has none.
 
-        Accepts an id outright, a display label (``"Pikine"`` — what the CLI offers
+        Accepts an id outright, a display label (``"Babati"`` — what the CLI offers
         and what the pre-existing on-disk region directories are named), or the qualified
         label :meth:`display_label` produces. Keeping the translation here means no caller
         has to know that ids are slugged and labels are not.

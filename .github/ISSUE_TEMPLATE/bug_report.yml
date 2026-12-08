@@ -22,7 +22,7 @@ body:
     attributes:
       label: Country
       description: The country your installation runs for (the name in `.deployment`).
-      placeholder: senegal
+      placeholder: tanzania
   - type: input
     id: environment
     attributes:

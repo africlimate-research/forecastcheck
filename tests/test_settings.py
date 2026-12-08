@@ -51,9 +51,9 @@ def test_s1_absent_file_is_no_configuration(tmp_path, monkeypatch):
     monkeypatch.setenv("VERIFICATION_SETTINGS_FILE", str(tmp_path / "nope.toml"))
     settings._load.cache_clear()
     assert settings.configured_countries() == ()
-    assert settings.thresholds("temperature_max", "Senegal") is None
-    assert settings.altitude_bands("Senegal") is None
-    assert settings.seasons("Senegal") is None
+    assert settings.thresholds("temperature_max", "Tanzania") is None
+    assert settings.altitude_bands("Tanzania") is None
+    assert settings.seasons("Tanzania") is None
     assert settings.all_seasons() == {}
 
 
@@ -179,7 +179,7 @@ def test_s7_configured_season_reaches_the_global_vocabulary(tmp_path, monkeypatc
         assert seasons.season_label("dry") == "DRY"
         assert seasons.seasons_for_country("Testland") == ("yearly", "wet", "dry")
         # the code-defined slugs stay in the vocabulary alongside the configured ones
-        for slug in ("ndjf", "mamj", "jaso"):
+        for slug in ("ond", "ndjfma", "mam", "jjas"):
             assert slug in seasons.SEASON_SLUGS, slug
     finally:
         settings._load.cache_clear()
@@ -190,15 +190,15 @@ def test_s7_configured_season_reaches_the_global_vocabulary(tmp_path, monkeypatc
 # --------------------------------------------------------------------------- s8
 def test_s8_configured_seasons_replace_a_code_row_whatever_its_spelling(
         tmp_path, monkeypatch):
-    """Replacing Senegal's windows must not leave the code row winning the lookup.
+    """Replacing Tanzania's windows must not leave the code row winning the lookup.
 
     The merge deletes any case-insensitive duplicate first. Without that, an exact-match
-    lookup on "Senegal" would find the code row sitting beside the configured "senegal" one
+    lookup on "Tanzania" would find the code row sitting beside the configured "tanzania" one
     and answer with the very windows the file had just replaced.
     """
     import importlib
     f = _write(tmp_path, """
-        [senegal.seasons.onerain]
+        [tanzania.seasons.onerain]
         months = [6, 7, 8]
     """)
     monkeypatch.setenv("VERIFICATION_SETTINGS_FILE", str(f))
@@ -206,11 +206,11 @@ def test_s8_configured_seasons_replace_a_code_row_whatever_its_spelling(
     import verification.seasons as seasons_mod
     seasons = importlib.reload(seasons_mod)
     try:
-        assert seasons.seasons_for_country("Senegal") == ("yearly", "onerain")
-        keys = [k for k in seasons.SEASONS_BY_COUNTRY if k.lower() == "senegal"]
+        assert seasons.seasons_for_country("Tanzania") == ("yearly", "onerain")
+        keys = [k for k in seasons.SEASONS_BY_COUNTRY if k.lower() == "tanzania"]
         assert len(keys) == 1, keys
         # the slugs it replaced stay in the vocabulary — curves written under them exist
-        for old in ("ndjf", "mamj", "jaso"):
+        for old in ("ond", "ndjfma", "mam", "jjas"):
             assert old in seasons.SEASON_SLUGS, old
     finally:
         settings._load.cache_clear()
@@ -219,71 +219,10 @@ def test_s8_configured_seasons_replace_a_code_row_whatever_its_spelling(
 
 
 # --------------------------------------------------------------------------- s9
-def test_s9_the_committed_file_parses_and_holds_senegal():
-    """The file in the repo is valid and is what the pipeline actually reads for Senegal.
-
-    The file overrides the code defaults silently, so this pins its content: a typo here
-    would otherwise produce a full set of plausible curves at the wrong rungs.
-    """
-    from verification import diagnostics, seasons, store
-
+def test_s9_the_committed_file_holds_tanzania_only():
+    """The file in the repo is valid and configures Tanzania alone."""
     settings._load.cache_clear()
-    assert settings.configured_countries() == ("kenya", "rwanda", "senegal", "sierra leone",
-                                                    "tanzania")
-    assert settings.thresholds("temperature_max", "Senegal") == (
-        37, 38, 39, 40, 41, 42, 43, 44, 45)
-    assert settings.thresholds("temperature_min", "Senegal") == ()
-    assert store.exceedance_thresholds("temperature_max", "Senegal") == (
-        37, 38, 39, 40, 41, 42, 43, 44, 45)
-    assert not store.has_exceedance("temperature_min", "Senegal")
-    assert list(diagnostics.altitude_bands("Senegal")) == [
-        "all", "0-25", "25-50", "50-100", ">100"]
-    assert tuple(settings.seasons("Senegal")) == seasons.SEASONS_BY_COUNTRY["Senegal"] \
-        == ("ndjf", "mamj", "jaso")
-
-
-def test_s9b_the_committed_file_holds_sierra_leone():
-    """Sierra Leone's block, pinned like Senegal's: a typo would shift every curve."""
-    from verification import diagnostics, seasons, store
-
-    settings._load.cache_clear()
-    assert settings.thresholds("temperature_max", "Sierra Leone") == (37, 38, 39, 40)
-    assert not store.has_exceedance("temperature_min", "Sierra Leone")
-    assert list(diagnostics.altitude_bands("Sierra Leone")) == [
-        "all", "0-100", "100-300", "300-600", ">600"]
-    assert tuple(settings.seasons("Sierra Leone")) \
-        == seasons.SEASONS_BY_COUNTRY["Sierra Leone"] == ("ondj", "fmam", "jjas")
-    assert seasons.season_months("ondj") == (10, 11, 12, 1)
-
-
-def test_s9c_the_committed_file_holds_kenya():
-    """Kenya's block: rainfall, not temperature, so its ladder is in mm/day."""
-    from verification import diagnostics, seasons, store
-
-    settings._load.cache_clear()
-    ladder = (1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60)
-    assert settings.thresholds("precipitation", "Kenya") == ladder
-    assert store.exceedance_thresholds("precipitation", "Kenya") == ladder
-    assert list(diagnostics.altitude_bands("Kenya")) == [
-        "all", "0-1000", "1000-2000", "2000-3000", ">3000"]
-    assert tuple(settings.seasons("Kenya")) == seasons.SEASONS_BY_COUNTRY["Kenya"] \
-        == ("ondj", "fmam", "jjas")
-    assert "chirps" in store.PRODUCTS
-
-
-def test_s9d_the_committed_file_holds_rwanda():
-    """Rwanda's block: Kenya's rain ladder, its own bands and its four seasons."""
-    from verification import diagnostics, seasons, store
-
-    settings._load.cache_clear()
-    ladder = (1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60)
-    assert settings.thresholds("precipitation", "Rwanda") == ladder
-    assert store.exceedance_thresholds("precipitation", "Rwanda") == ladder
-    assert list(diagnostics.altitude_bands("Rwanda")) == [
-        "all", "0-1400", "1400-1700", "1700-2000", ">2000"]
-    assert tuple(settings.seasons("Rwanda")) == seasons.SEASONS_BY_COUNTRY["Rwanda"] \
-        == ("djf", "mam", "jja", "son")
-    assert seasons.season_months("djf") == (12, 1, 2)
+    assert settings.configured_countries() == ("tanzania",)
 
 
 def test_s9e_the_committed_file_holds_tanzania():
@@ -307,7 +246,7 @@ def test_s9e_the_committed_file_holds_tanzania():
 
 
 # --------------------------------------------------------------------------- s10
-@pytest.mark.parametrize("country", ["Senegal", "Nowhere"])
+@pytest.mark.parametrize("country", ["Tanzania", "Nowhere"])
 def test_s10_every_reader_of_the_thresholds_gets_the_same_answer(country, monkeypatch):
     """The CLI and the store must not disagree about what the thresholds are.
 

@@ -79,7 +79,7 @@ COUNTRY=$(sed -n 1p <<< "$resolved")
 DEST=$(sed -n 2p <<< "$resolved")
 SOURCE=$(sed -n 3p <<< "$resolved")
 if [ "$COUNTRY" = africa ]; then
-  echo "!! no country selected: write one to .deployment first, e.g. echo senegal > .deployment" >&2
+  echo "!! no country selected: write one to .deployment first, echo tanzania > .deployment" >&2
   exit 2
 fi
 
@@ -130,7 +130,7 @@ else
   fi
   # Download every file whole. On a machine with 4+ CPUs (the DGX Spark) gcloud splits a
   # file above 10 MB into slices, which it can verify only with the google-crc32c
-  # library; without it, it SKIPS the file. Senegal's and Kenya's forecasts are 12-15 MB.
+  # library; without it, it SKIPS the file. A forecast file is 12-20 MB.
   # Whole files are verified by MD5, which needs nothing extra. A value you set wins.
   export CLOUDSDK_STORAGE_SLICED_OBJECT_DOWNLOAD_THRESHOLD="${CLOUDSDK_STORAGE_SLICED_OBJECT_DOWNLOAD_THRESHOLD:-0}"
   ls_dirs() {
@@ -147,11 +147,7 @@ else
 fi
 
 DRY=""; [ "$APPLY" -eq 1 ] || DRY=1
-# Inside Docker (docker/run.sh) the folders are mounted under other names; the wrapper
-# passes the host's names so these messages show what you would type.
 SHOWN_DEST="$DEST"; SHOWN_SOURCE="$SOURCE"
-[ -z "${FETCH_SHOWN_DATA:-}" ] || SHOWN_DEST="$FETCH_SHOWN_DATA/$COUNTRY"
-[ -z "${FETCH_SHOWN_FROM:-}" ] || SHOWN_SOURCE="$FETCH_SHOWN_FROM"
 echo "country: $COUNTRY | source: $SHOWN_SOURCE | into: $SHOWN_DEST | models: ${MODELS//|/, }"
 
 # Listed into variables, not inside `for … in $(…)`: there a failure (no access, wrong
