@@ -30,8 +30,7 @@ The study is rain and Tmax.
 | `aifs_ens` — AIFS, ensemble mean | 2016–2023 | 1–9 | 91 (~8 a month) |
 | `fgn` — FGN | **2022–2025 only** | 1–9 | every day |
 
-(Coverage as of 4 December 2026; TMA's folder is still filling, and the pipeline uses
-whatever is there.) The two AIFS are separate forecasts and stay separate on every chart.
+The two AIFS are separate forecasts and stay separate on every chart.
 Each test year has four or five models: **2022** GraphCast, IFS, both AIFS and FGN;
 **2024** and **2025** GraphCast, IFS, AIFS-SINGLE and FGN. FGN starts in 2022, after the
 training years (2016–2021), so it gets raw scores (MAE, bias, correlation) only, never
