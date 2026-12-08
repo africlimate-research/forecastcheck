@@ -745,14 +745,18 @@ The replay above cut the 2025 truth from files we already had. This one pretends
 - **Fast clock.** `simulate_operational.py --truth-source online --step --step-days 7`
   moves `ops/clock.json` one simulated week, runs the events due (backfills, biweekly
   rain ticks, quarterly Tmax ticks, January retrains), downloads what is published by
-  the new date, and logs a row to `ops/steps.csv`. `scripts/ops_cluster/runner.sbatch`
-  calls it every 5 minutes inside **one** Slurm job (`batch`: 6 cores, 30 GB, 24 h), so
-  the queue does not set the pace. A step that overruns just delays the next. A
-  resubmitted job carries on from the clock.
+  the new date, and logs a row to `ops/steps.csv`. On wits-cluster the compute nodes
+  reach NASA but not UCSB CHC (tested 8 Dec 2026), so `scripts/ops_cluster/
+  runner_login.sh` calls it every 5 minutes on the login node (clock and downloads
+  only), and each calibration/scoring stage goes to a `batch` node (6 cores, 30 GB)
+  through `srun` (`OPS_RUN_PREFIX`). A step that overruns just delays the next; a
+  restart carries on from the clock. (`runner.sbatch` is the one-job version for a
+  cluster whose nodes reach both providers.)
 - **Watching it.** `ssh -t wits-cluster ~/forecastcheck-ops/scripts/ops_cluster/watch.sh`
   shows the simulated date, the next events, the days held per truth, the last scores
-  and downloads. The job also serves the dashboard on its node (`ssh -N -L
-  8501:<node>:8501 wits-cluster`, then http://localhost:8501). The dashboard drops its
+  and downloads. `sbatch scripts/ops_cluster/dashboard.sbatch` serves the dashboard on
+  a node (`ssh -N -L 8501:<node>:8501 wits-cluster`, then http://localhost:8501); a
+  banner on every page gives the simulated date and the truth days downloaded. The dashboard drops its
   caches when the timeline gets a new row, so a page refresh shows the new weeks.
 
 ## Code changes

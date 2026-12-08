@@ -2,7 +2,8 @@
 # Authors: The africlimate AI team
 # SPDX-License-Identifier: MIT
 #
-# The live replay on the cluster (change P): one Slurm job holds one node and runs the
+# The live replay on a cluster whose compute nodes reach NASA and UCSB (change P). On
+# wits-cluster they do not reach UCSB: use runner_login.sh there. One Slurm job holds one node and runs the
 # operational clock fast, one simulated week every 5 minutes, with the test year's truth
 # downloaded from NASA (IMERG Late) and UCSB (CHIRTS-ERA5) as each day is published on
 # the simulated date. Also serves the dashboard on the node, for an ssh tunnel.

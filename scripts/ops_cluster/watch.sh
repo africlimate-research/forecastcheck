@@ -45,8 +45,10 @@ tail("fetch_log.csv", 4, [("fetched_utc", 25), ("truth", 6), ("day", 10),
                           ("cells_valid", 6), ("mean", 7)])
 EOF
   echo
-  squeue -u "$USER" -n fc-ops-live -o "%.10i %.9P %.12j %.2t %.10M %R" 2>/dev/null
-  log=$(ls -t "$REPO"/fc-ops-live-*.log 2>/dev/null | head -1)
+  squeue -u "$USER" -n fc-ops-live,fc-ops-score,fc-ops-dash \
+         -o "%.10i %.9P %.13j %.2t %.10M %R" 2>/dev/null
+  pgrep -f runner_login.sh >/dev/null && echo "runner_login.sh: running on $(hostname)"
+  log=$(ls -t "$REPO"/data_sim/runner.log "$REPO"/fc-ops-live-*.log 2>/dev/null | head -1)
   if [ -n "$log" ]; then echo; echo "── $(basename "$log")"; tail -n 6 "$log"; fi
   where=$REPO/data_sim/dashboard.where
   [ -f "$where" ] && read -r node port < "$where" && \

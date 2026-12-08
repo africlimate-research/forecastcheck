@@ -197,6 +197,13 @@ class Sandbox:
 
 # ── one stage ───────────────────────────────────────────────────────────────────────────
 def run(cmd, env, log) -> float:
+    """Run one pipeline stage. ``OPS_RUN_PREFIX`` (e.g. ``srun -p batch -c 6 -t 2:00:00``)
+    sends it to another machine: on wits-cluster the clock and the downloads stay on the
+    login node, which reaches the providers, and the scoring goes to a compute node."""
+    prefix = os.environ.get("OPS_RUN_PREFIX", "")
+    if prefix:
+        import shlex
+        cmd = shlex.split(prefix) + list(cmd)
     t0 = time.time()
     with open(log, "a") as fh:
         fh.write(f"\n$ {' '.join(cmd)}\n"); fh.flush()
