@@ -133,10 +133,18 @@ _PAGES = {
     ),
 }
 
+from ui.services.live import banner_text, refresh_if_new_scores
+
+refresh_if_new_scores()     # a live run logged new scores: drop the caches once
+
 chrome.register_pages(_PAGES)
 chrome.inject_css()
 set_background()  # isobar pattern from ui/static/isobar_white.png
 _inject_heartbeat()
+
+_live = banner_text()        # during a live run: what the clock and downloads are at
+if _live:
+    st.info(_live)
 
 nav = st.navigation(list(_PAGES.values()), position="hidden")
 nav.run()

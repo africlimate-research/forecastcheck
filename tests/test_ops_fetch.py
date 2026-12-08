@@ -1,0 +1,232 @@
+"""Online truth (change P): picking the provider's file, cutting it to our cells, the
+append-only yearly file, and the clock of --step. No network: a fake HTTP layer."""
+import importlib.util
+import sys
+from datetime import date
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+import xarray as xr
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
+
+from verification.ops import calendar as cal
+from verification.ops import fetch
+
+# A small piece of IMERG's grid, ascending, like the archive's Tanzania file.
+LAT = np.round(np.arange(-1.95, -1.45, 0.1), 2)       # 5 cells
+LON = np.round(np.arange(30.05, 30.75, 0.1), 2)       # 7 cells
+
+
+class Resp:
+    def __init__(self, status=200, content=b"", text=""):
+        self.status_code, self.content, self.text = status, content, text
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(self.status_code)
+
+
+class FakeHTTP:
+    """Serves an IMERG folder listing and OPeNDAP subsets for the days in ``published``."""
+
+    def __init__(self, tmp, published, version="V07B", fail=()):
+        self.tmp, self.published, self.version, self.fail = tmp, published, version, fail
+        self.urls = []
+
+    def name(self, d):
+        return f"3B-DAY-L.MS.MRG.3IMERG.{d:%Y%m%d}-S000000-E235959.{self.version}.nc4"
+
+    def get(self, url, timeout=None):
+        self.urls.append(url)
+        if any(f in url for f in self.fail):
+            return Resp(503)
+        if url.endswith("/"):                                  # the month's folder
+            names = [self.name(d) for d in self.published]
+            return Resp(text="".join(f'<a href="{n}">{n}</a>' for n in names))
+        day = next((d for d in self.published if f"{d:%Y%m%d}" in url), None)
+        if day is None:
+            return Resp(404)
+        # IMERG layout: (time, lon, lat), mm/day; value = 24 * (day + lat index)
+        vals = np.array([[24.0 * (day.day + i) for i in range(len(LAT))] for _ in LON],
+                        dtype=np.float32)[None]
+        ds = xr.Dataset({"precipitation": (("time", "lon", "lat"), vals)},
+                        coords={"time": [pd.Timestamp(day)], "lon": LON.astype(np.float32),
+                                "lat": LAT})
+        p = self.tmp / "served.nc"
+        ds.to_netcdf(p)
+        return Resp(content=p.read_bytes())
+
+
+@pytest.fixture
+def template(tmp_path):
+    days = pd.date_range("2024-01-01", periods=3)
+    ds = xr.Dataset({"precipitation": (("time", "lat", "lon"),
+                                       np.zeros((3, len(LAT), len(LON)), np.float32),
+                                       {"units": "mm/hr", "long_name": "IMERG"})},
+                    coords={"time": days, "lat": LAT, "lon": LON},
+                    attrs={"title": "Tanzania IMERG daily rainfall 2024"})
+    p = tmp_path / "2024.nc"
+    ds.to_netcdf(p, encoding={"time": {"units": "days since 2024-01-01 00:00:00"}})
+    return fetch.Template.from_file(p, "precipitation")
+
+
+# ── picking and indexing ────────────────────────────────────────────────────────────────
+def test_the_highest_version_of_the_day_is_picked():
+    names = [f"3B-DAY-L.MS.MRG.3IMERG.20261206-S000000-E235959.{v}.nc4"
+             for v in ("V07B", "V07C")]
+    names.append("3B-DAY-L.MS.MRG.3IMERG.20261207-S000000-E235959.V07C.nc4")
+    assert fetch.imerg_pick(names, date(2026, 12, 6)).endswith("V07C.nc4")
+    assert fetch.imerg_pick(names, date(2026, 12, 8)) is None
+
+
+def test_imerg_indices_of_tanzania():
+    i0, i1, j0, j1 = fetch.imerg_index(np.array([-12.75, 0.05]), np.array([28.35, 41.45]))
+    assert (i0, i1, j0, j1) == (772, 900, 2083, 2214)      # as read on GES DISC
+
+
+# ── one day ─────────────────────────────────────────────────────────────────────────────
+def test_imerg_day_is_cut_to_our_cells_in_mm_per_hour(tmp_path, template):
+    http = FakeHTTP(tmp_path, [date(2025, 1, 2)])
+    v = fetch.Fetcher(tmp_path / "w", http).imerg_day(date(2025, 1, 2), template)
+    assert v.shape == (len(LAT), len(LON))
+    np.testing.assert_allclose(v[:, 0], [2 + i for i in range(len(LAT))])   # mm/day / 24
+    assert any("/opendap/" in u and "precipitation[0:0]" in u for u in http.urls)
+    assert not list((tmp_path / "w").glob("*"))              # nothing left behind
+
+
+def test_chirts_day_reads_the_tif_and_masks_the_sea(tmp_path):
+    rasterio = pytest.importorskip("rasterio")
+    from rasterio.transform import from_origin
+    lat = np.round(np.arange(-1.975, -1.70, 0.05), 3)
+    lon = np.round(np.arange(30.025, 30.30, 0.05), 3)
+    tpl = fetch.Template("temperature_2m", lat, lon, {}, {}, {}, {})
+    a = np.full((40, 40), 25.0, np.float32)                  # 0.05 deg, top-left 0N 29E
+    a[:, 0] = -9999.0
+    tif = tmp_path / "day.tif"
+    with rasterio.open(tif, "w", driver="GTiff", width=40, height=40, count=1,
+                       dtype="float32", crs="EPSG:4326",
+                       transform=from_origin(29.0, 0.0, 0.05, 0.05)) as dst:
+        dst.write(a, 1)
+
+    class Tif(FakeHTTP):
+        def get(self, url, timeout=None):
+            return Resp(content=tif.read_bytes())
+    v = fetch.Fetcher(tmp_path / "w", Tif(tmp_path, [])).chirts_day(date(2025, 1, 1), tpl)
+    assert v.shape == (len(lat), len(lon)) and np.all(v == 25.0)
+
+    with rasterio.open(tif, "r+") as dst:                    # sea under one of our cells
+        b = dst.read(1)
+        row = int(round((0.0 - lat[0]) / 0.05 - 0.5))
+        col = int(round((lon[0] - 29.0) / 0.05 - 0.5))
+        b[row, col] = -9999.0
+        dst.write(b, 1)
+    v = fetch.Fetcher(tmp_path / "w", Tif(tmp_path, [])).chirts_day(date(2025, 1, 1), tpl)
+    assert np.isnan(v[0, 0]) and np.isfinite(v).sum() == v.size - 1
+
+
+# ── the year's file ─────────────────────────────────────────────────────────────────────
+def test_the_year_grows_append_only_and_stops_at_the_first_unpublished_day(tmp_path,
+                                                                         template):
+    pub = [date(2025, 1, d) for d in range(1, 5)]           # 1-4 Jan published
+    http = FakeHTTP(tmp_path, pub[:2])
+    f = fetch.Fetcher(tmp_path / "w", http)
+    dst = tmp_path / "sim" / "2025.nc"
+    r = fetch.update_truth_year("imerg", 2025, date(2025, 1, 4), dst, template, f)
+    assert (r.new, r.ndays, r.last) == (2, 2, date(2025, 1, 2))
+    assert r.stopped == "2025-01-03 not published yet"
+
+    http.published = pub                                    # two more days appear
+    r = fetch.update_truth_year("imerg", 2025, date(2025, 1, 3), dst, template, f)
+    assert (r.new, r.ndays, r.last) == (1, 3, date(2025, 1, 3))   # not past ``upto``
+    r = fetch.update_truth_year("imerg", 2025, date(2025, 1, 3), dst, template, f)
+    assert r.new == 0
+
+    with xr.open_dataset(dst) as ds:
+        assert list(ds.data_vars) == ["precipitation"]
+        assert ds["precipitation"].dims == ("time", "lat", "lon")
+        assert ds["precipitation"].attrs["units"] == "mm/hr"
+        assert ds["time"].encoding["units"].startswith("days since 2025-01-01")
+        assert ds.attrs["title"] == "Tanzania IMERG daily rainfall 2025"
+        assert "fetch.py" in ds.attrs["history"]
+        np.testing.assert_allclose(ds["precipitation"].values[:, 0, 0], [1, 2, 3])
+
+
+def test_an_outage_keeps_what_is_held_and_resumes(tmp_path, template, monkeypatch):
+    pub = [date(2025, 1, d) for d in range(1, 4)]
+    http = FakeHTTP(tmp_path, pub, fail=("20250102",))
+    f = fetch.Fetcher(tmp_path / "w", http)
+    dst = tmp_path / "2025.nc"
+    monkeypatch.setattr(fetch.time, "sleep", lambda s: None)   # no back-off waits
+    r = fetch.update_truth_year("imerg", 2025, date(2025, 1, 3), dst, template, f)
+    assert (r.new, r.last) == (1, date(2025, 1, 1)) and "unreachable" in r.stopped
+    http.fail = ()
+    r = fetch.update_truth_year("imerg", 2025, date(2025, 1, 3), dst, template, f)
+    assert (r.new, r.ndays) == (2, 3)
+
+
+def test_a_link_to_the_archive_is_never_written_through(tmp_path, template):
+    archive = tmp_path / "archive.nc"
+    archive.write_bytes(b"archive")
+    dst = tmp_path / "2025.nc"
+    dst.symlink_to(archive)
+    http = FakeHTTP(tmp_path, [date(2025, 1, 1)])
+    fetch.update_truth_year("imerg", 2025, date(2025, 1, 1), dst, template,
+                            fetch.Fetcher(tmp_path / "w", http))
+    assert archive.read_bytes() == b"archive" and not dst.is_symlink()
+
+
+# ── calendar and clock ──────────────────────────────────────────────────────────────────
+def test_chirts_is_downloadable_month_by_month_but_scored_by_quarter():
+    assert cal.downloadable("chirts", date(2025, 2, 5), 2025) is None
+    assert cal.downloadable("chirts", date(2025, 2, 6), 2025) == date(2025, 1, 31)
+    assert cal.downloadable("chirts", date(2025, 5, 6), 2025) == date(2025, 4, 30)
+    assert cal.visible("chirts", date(2025, 5, 6), 2025).last == date(2025, 3, 31)
+    assert cal.downloadable("imerg", date(2025, 1, 8), 2025) == date(2025, 1, 7)
+
+
+def _script():
+    spec = importlib.util.spec_from_file_location(
+        "simulate_operational_fetch", REPO / "scripts" / "simulate_operational.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_the_clock_moves_a_week_per_step_and_stops_at_the_end():
+    sim = _script()
+    start, end = date(2025, 1, 1), date(2025, 1, 20)
+    first = sim.next_clock(None, start, end, 7)
+    assert first == date(2025, 1, 7)
+    assert sim.next_clock(first, start, end, 7) == date(2025, 1, 14)
+    assert sim.next_clock(date(2025, 1, 14), start, end, 7) == end
+
+
+def test_the_dashboard_drops_its_caches_once_per_new_timeline(tmp_path):
+    import os
+    from ui.services import live
+    tl = tmp_path / "timeline.csv"
+    tl.write_text("a\n")
+    assert live.refresh_if_new_scores(tl) is False          # first sight: remembered
+    assert live.refresh_if_new_scores(tl) is False          # unchanged
+    os.utime(tl, (tl.stat().st_atime, tl.stat().st_mtime + 10))
+    assert live.refresh_if_new_scores(tl) is True           # a new row was logged
+    assert live.refresh_if_new_scores(tmp_path / "none.csv") is False
+
+
+def test_the_live_banner_reads_the_clock_and_the_last_step(tmp_path):
+    import json
+    from ui.services import live
+    assert live.banner_text(tmp_path) is None               # not a live run
+    (tmp_path / "clock.json").write_text(json.dumps(
+        {"clock": "2025-03-11", "next_events": ["2025-03-17 imerg tick"]}))
+    (tmp_path / "steps.csv").write_text(
+        "clock,imerg_held_to,chirts_held_to\n2025-03-11,2025-03-10,2025-01-31\n")
+    (tmp_path / "status.json").write_text(json.dumps({"last": "imerg tick: scored"}))
+    text = live.banner_text(tmp_path)
+    assert "2025-03-11" in text and "IMERG to 2025-03-10" in text
+    assert "CHIRTS to 2025-01-31" in text and "next: 2025-03-17 imerg tick" in text

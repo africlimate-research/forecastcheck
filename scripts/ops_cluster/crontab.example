@@ -1,0 +1,6 @@
+# The alternative to runner.sbatch, if compute nodes cannot reach NASA and UCSB: the
+# clock runs from the login node's cron every 5 minutes. flock makes an overlapping call
+# exit at once (a long CHIRTS scoring delays the next week instead of stacking runs).
+# Install with `crontab -e` on the login node, only if the cluster allows user crontabs.
+# Note: here the scoring itself also runs on the login node; prefer runner.sbatch.
+*/5 * * * * cd $HOME/forecastcheck-ops && flock -n data_sim/cron.lock $HOME/miniforge3/envs/forecastcheck/bin/python scripts/simulate_operational.py --truth-source online --step --step-days 7 --root data_sim --source data --n-jobs 4 >> data_sim/cron.log 2>&1

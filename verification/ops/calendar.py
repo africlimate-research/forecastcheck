@@ -78,10 +78,29 @@ def quarter_of(day: date) -> int:
     return (day.month - 1) // 3 + 1
 
 
+def chirts_month_available(year: int, month: int) -> date:
+    """The date a CHIRTS-ERA5 month can be downloaded: the 6th of the next month (CHC
+    posts a month's daily files together; January 2025's are dated 6 Feb 2025)."""
+    ny, nm = _next_month(year, month)
+    return date(ny, nm, CHIRTS_QUARTER_DAY)
+
+
 def chirts_quarter_available(year: int, quarter: int) -> date:
     """The date the runner treats a CHIRTS quarter as complete: the 6th after it."""
-    ny, nm = _next_month(year, quarter * 3)
-    return date(ny, nm, CHIRTS_QUARTER_DAY)
+    return chirts_month_available(year, quarter * 3)
+
+
+def downloadable(truth: str, today: date, year: int) -> date | None:
+    """The last day of ``year`` the online runner may download by ``today``. Rain: the
+    same as :func:`visible`. CHIRTS: month by month as CHC posts it, so the file grows
+    between the quarterly scorings (the scoring itself still waits for the quarter)."""
+    if truth == "chirts":
+        last = None
+        for m in range(1, 13):
+            if chirts_month_available(year, m) <= today:
+                last = _month_end(year, m)
+        return _clip(last, year)
+    return visible(truth, today, year).last
 
 
 # ── what is visible on a date ───────────────────────────────────────────────────────────

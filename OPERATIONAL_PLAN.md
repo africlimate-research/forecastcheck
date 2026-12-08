@@ -714,6 +714,47 @@ its years from its own date (`calendar.retrain_window`) and stops if the stamp d
 a test covers it. A truth year cut short is written with only its published months (9
 for IMERG 2025, not 12 with three empty).
 
+## The live replay on the cluster: truth downloaded online (change P, decided 8 Dec 2026)
+
+The replay above cut the 2025 truth from files we already had. This one pretends
+`wits-cluster` (the Wits mscluster) is the agency's machine on go-live day, 1 Jan 2025:
+
+- **Handover (simulated).** The machine receives the code and the harmonised past only:
+  truth 2016-2024 (IMERG, CHIRTS Tmax), the forecasts 2016-2025 (GraphCast, IFS, lead
+  1 day: the 2025 ones stand for "the new forecasts that have arrived", there is no live
+  forecast feed here) and the assets. `scripts/ops_cluster/handover.sh` copies them,
+  writes `HANDOVER.txt` (sha256 of each file) and checks that no 2025 truth came along.
+- **Code.** Written on the Mac, on branch `feat/ops-cluster` (from `feat/ops-simulation`),
+  pushed; the cluster only clones and pulls it. Nothing is edited on the cluster.
+- **Truth.** 2025 exists on the cluster only through `verification/ops/fetch.py`:
+  - IMERG Late daily V07 from NASA GES DISC, through its OPeNDAP server: only our 129×132
+    cells come down (~60 KB a day instead of 27 MB); Earthdata login from `~/.netrc`;
+    stored in mm/hr like the archive. Day D is downloadable on D+1.
+  - CHIRTS-ERA5 Tmax from UCSB CHC, one 26 MB GeoTIFF a day, cut and deleted (CHC refuses
+    bursts of range requests: HTTP 429). A month lands on the 6th of the next; it is
+    downloaded then, so the file grows monthly, and scored each quarter as before.
+  - The archive's 2024 file is the template: same cells, variable name, units,
+    attributes, encoding. Checked on real days: CHIRTS downloaded = archive, to the bit;
+    IMERG Late against the archive's Final on 1-3 Jan 2025: correlation 0.84, as
+    expected of two different products.
+  - A server that does not answer stops that truth's downloads for the step; the next
+    step catches up. Nothing already held is ever rewritten.
+- **Training truth stays IMERG Final, the live truth is IMERG Late**, as an agency would
+  have it. So Jan-Sep 2025 rain scores differ from the first replay. That difference is
+  one of the results, and Late also gives Oct-Dec 2025, which Final never had.
+- **Fast clock.** `simulate_operational.py --truth-source online --step --step-days 7`
+  moves `ops/clock.json` one simulated week, runs the events due (backfills, biweekly
+  rain ticks, quarterly Tmax ticks, January retrains), downloads what is published by
+  the new date, and logs a row to `ops/steps.csv`. `scripts/ops_cluster/runner.sbatch`
+  calls it every 5 minutes inside **one** Slurm job (`batch`: 6 cores, 30 GB, 24 h), so
+  the queue does not set the pace. A step that overruns just delays the next. A
+  resubmitted job carries on from the clock.
+- **Watching it.** `ssh -t wits-cluster ~/forecastcheck-ops/scripts/ops_cluster/watch.sh`
+  shows the simulated date, the next events, the days held per truth, the last scores
+  and downloads. The job also serves the dashboard on its node (`ssh -N -L
+  8501:<node>:8501 wits-cluster`, then http://localhost:8501). The dashboard drops its
+  caches when the timeline gets a new row, so a page refresh shows the new weeks.
+
 ## Code changes
 **ForecastCheck (`feat/operational`, branched from `feat/tanzania` or from `main` once
 PR #16 is merged)**
@@ -825,6 +866,10 @@ PR #16 is merged)**
        and the freeze, time and disk per tick.
     7. **done 8 Dec 2026:** the 12-month view and the go-live backfill, built and run on
        the replay (2024 backfilled for both truths).
+    8. the live replay on wits-cluster (change P, "The live replay on the cluster"):
+       push `feat/ops-cluster`, clone it there, run the handover, set up the conda
+       env, run the tests there, then `sbatch scripts/ops_cluster/runner.sbatch` and
+       watch it to 20 Jan 2026.
 0c. Write `scripts/check_machine.sh` and run it on this Mac, measuring one day per model
     for download volume, time and peak RAM. Put the requirements table in the docs.
 1. Release dates of CHIRPS, IMERG and CHIRTS: **done** (see "When CHIRPS, IMERG and

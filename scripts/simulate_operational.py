@@ -26,17 +26,33 @@ Usage:
   python scripts/simulate_operational.py --end 2025-01-20    # one tick
   python scripts/simulate_operational.py                     # the whole replay
   VERIFICATION_DATA_ROOT=data_sim streamlit run ui/app.py    # watch it in the dashboard
+
+Online truth (change P, the cluster run): with ``--truth-source online`` the test year's
+truth is not read from ``--source`` but downloaded day by day from the providers
+(verification.ops.fetch: IMERG Late from NASA GES DISC, CHIRTS-ERA5 from UCSB CHC) as
+each day becomes downloadable on the simulated date. The training years and the go-live
+backfill still come from the handed-over archive.
+
+``--step`` runs the clock one notch: it moves ``ops/clock.json`` on by ``--step-days``,
+runs the events now due, downloads what is published by the new date, logs a row to
+``ops/steps.csv`` and exits. A scheduler calls it every few minutes
+(scripts/ops_cluster/runner.sbatch: one simulated week every 5 minutes). A step that
+finds another one still running (``ops/step.lock``) exits at once.
+
+  python scripts/simulate_operational.py --truth-source online --step --step-days 7
 """
 from __future__ import annotations
 
 import argparse
+import fcntl
+import json
 import os
 import shutil
 import subprocess
 import sys
 import time
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
@@ -46,6 +62,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 from verification.ops import calendar as cal          # noqa: E402
+from verification.ops import fetch as online          # noqa: E402
 from verification.ops.state import State, append_row  # noqa: E402
 from verification.ops.truth import last_valid_day, truncate  # noqa: E402
 
@@ -147,6 +164,16 @@ class Sandbox:
         os.replace(tmp, dst)
         return upto, int(cut.sizes["time"])
 
+    def template(self, truth, year) -> Path:
+        """The archive file a downloaded year copies its format from: the latest
+        handed-over year before it."""
+        base = self.src / "truth" / truth / "gridded" / TRUTHS[truth]
+        years = sorted(int(p.stem) for p in base.glob("*.nc")
+                       if p.stem.isdigit() and int(p.stem) < year)
+        if not years:
+            raise SystemExit(f"{truth}: no archive year before {year} to copy the format of")
+        return base / f"{years[-1]}.nc"
+
     def forecast_years(self, variable, model) -> list[int]:
         base = self.src / "forecast" / "gridded" / variable
         return sorted(int(p.parent.name) for p in base.glob(f"*/{model}") if p.is_dir())
@@ -224,6 +251,48 @@ def headline(box, ev, models, lead, year) -> dict:
     return out
 
 
+class Truths:
+    """Where the test year's truth comes from: cut from the archive (the Mac replay) or
+    downloaded from the provider (the cluster run). Keeps the download totals."""
+
+    def __init__(self, box, mode: str, models):
+        self.box, self.mode, self.models = box, mode, models
+        self.fetcher = online.Fetcher(box.ops / "downloads") if mode == "online" else None
+        self.log = box.ops / "fetch_log.csv"
+        self._tpl: dict = {}
+        self.got = {"days": 0, "mb": 0.0, "s": 0.0}
+        self.notes: list[str] = []          # download problems seen in this call
+
+    def has_forecasts(self, truth, year) -> bool:
+        return any(year in self.box.forecast_years(TRUTHS[truth], m) for m in self.models)
+
+    def bring(self, truth, year, last) -> tuple[date | None, int]:
+        """The year's truth up to ``last`` (what the provider has published by the
+        event's date). Returns (last day held, days held)."""
+        # A handed-over year is the archive's, online or not: only a year the archive
+        # does not have is downloaded (a link to the archive is never rewritten).
+        if self.mode == "archive" or self.box.truth_src(truth, year).exists():
+            if not self.box.truth_src(truth, year).exists():
+                return None, 0
+            return self.box.write_cut_truth(truth, year, last)
+        if not self.has_forecasts(truth, year):     # nothing to score it against
+            return None, 0
+        if truth not in self._tpl:
+            self._tpl[truth] = online.Template.from_file(
+                self.box.template(truth, year), TRUTHS[truth])
+        r = online.update_truth_year(truth, year, last, self.box.truth_dst(truth, year),
+                                     self._tpl[truth], self.fetcher, self.log)
+        self.got["days"] += r.new
+        self.got["mb"] += r.mb
+        self.got["s"] += r.seconds
+        if r.new or "unreachable" in r.stopped:
+            print(f"    {truth} {year}: +{r.new} days downloaded ({r.mb} MB, {r.seconds} s)"
+                  f", held to {r.last}{'; ' + r.stopped if r.stopped else ''}", flush=True)
+        if "unreachable" in r.stopped:
+            self.notes.append(f"{truth}: {r.stopped}")
+        return r.last, r.ndays
+
+
 def freeze(box, ev, win) -> Path:
     """Copy the finished year's scores of this truth under its window label."""
     dst = box.home / "diagnostics_frozen" / win.label
@@ -279,6 +348,183 @@ def backfill(box, ev, win, models, leads, env, logs, n_jobs, state, timeline) ->
 
 
 # ── the replay ──────────────────────────────────────────────────────────────────────────
+@dataclass
+class Ctx:
+    box: Sandbox
+    state: State
+    truths: Truths
+    models: list
+    leads: list
+    env: dict
+    logs: Path
+    timeline: Path
+    n_jobs: int
+    start: date
+
+
+def run_event(ev: Event, c: Ctx) -> bool:
+    """Run one event unless it ran before. Returns True when it ran."""
+    box, state = c.box, c.state
+    st = state.stamp(ev.truth)
+    if ev.kind == "backfill":
+        if cal.backfill_window(c.start.year).label in st.frozen:
+            return False
+        backfill(box, ev, cal.backfill_window(c.start.year), c.models, c.leads, c.env,
+                 c.logs, c.n_jobs, state, c.timeline)
+        return True
+    if state.done(ev.truth, ev.day):
+        return False
+    log = c.logs / f"{ev.day}_{ev.truth}_{ev.kind}.log"
+    t0 = time.time()
+    got0 = dict(c.truths.got)
+    timings = {"cal_s": 0.0, "score_s": 0.0, "idr_gb": 0.0, "calibrated": [], "raw": []}
+    fit_s = 0.0
+
+    if ev.kind == "tick":
+        win = cal.window(ev.day, ev.truth)
+    else:                                   # rescore the finished year with its old fit
+        win = cal.retrain_window(ev.day)
+        if st.train_end != win.train[-1]:
+            raise SystemExit(f"{ev.truth}: the stamp says the fit ends in {st.train_end}, "
+                             f"the {ev.day} retrain expects {win.train[-1]}")
+    box.link_truth(ev.truth, win.train)
+    last = cal.visible(ev.truth, ev.day, win.test).last
+    written, ndays = c.truths.bring(ev.truth, win.test, last)
+    prev = st.last_day
+    new = written is not None and (prev is None or written.isoformat() > prev)
+
+    if ndays == 0:
+        action = f"no {win.test} truth published yet"
+        if c.truths.mode == "online" and not c.truths.has_forecasts(ev.truth, win.test):
+            action = f"no {win.test} forecasts: nothing to score"
+    elif not new and ev.kind == "tick":
+        action = "no new truth: nothing to do"
+    else:
+        timings = score(box, ev, win, c.models, c.leads, c.env, log, c.n_jobs)
+        action = "scored" if ev.kind == "tick" else "rescored with the full year"
+
+    if ev.kind == "retrain":
+        frozen = freeze(box, ev, win)
+        st.frozen.append(win.label)
+        new_win = cal.Window(win.train + (win.test,), win.test + 1)
+        box.link_truth(ev.truth, new_win.train)
+        # Change M would save this fit; here it is timed, then discarded. There is no
+        # year-after on this machine to test it on, so it is fitted against the last
+        # year (its scores are not kept).
+        for m in c.models:
+            if cal.calibrated(box.forecast_years(ev.variable, m), new_win.train):
+                cmd = [sys.executable, "-m", "calibration.run", "--variable", ev.variable,
+                       "--model", m, "--leads", ",".join(map(str, c.leads)),
+                       "--train-years", ",".join(map(str, new_win.train)),
+                       "--test-year", str(win.test), "--product", ev.truth]
+                if c.n_jobs:
+                    cmd += ["--n-jobs", str(c.n_jobs)]
+                fit_s += run(cmd, c.env, log)
+        shutil.rmtree(box.idr_dir(ev.truth), ignore_errors=True)
+        st.train_end = new_win.train[-1]
+        action += f"; frozen under {frozen.relative_to(box.home)}; fit {new_win.label} " \
+                  f"timed ({fit_s / 60:.1f} min), discarded"
+
+    if written is not None and ndays:
+        st.last_day = max(written.isoformat(), prev or "")
+    st.last_event = ev.day.isoformat()
+    row = {
+        "sim_date": ev.day.isoformat(), "event": ev.kind, "truth": ev.truth,
+        "variable": ev.variable, "window": win.label, "test_year": win.test,
+        "visible_to": written.isoformat() if written else "", "days_visible": ndays,
+        "action": action,
+        "calibrated": " ".join(timings["calibrated"]), "raw": " ".join(timings["raw"]),
+        "calibrate_min": round(timings["cal_s"] / 60, 2),
+        "score_min": round(timings["score_s"] / 60, 2),
+        "refit_min": round(fit_s / 60, 2),
+        "wall_min": round((time.time() - t0) / 60, 2),
+        "idr_gb_peak": round(timings["idr_gb"], 2),
+        "sandbox_gb": round(box.disk_gb(), 2),
+        "truth_source": c.truths.mode,
+        "fetched_days": c.truths.got["days"] - got0["days"],
+        "fetch_mb": round(c.truths.got["mb"] - got0["mb"], 2),
+        "fetch_min": round((c.truths.got["s"] - got0["s"]) / 60, 2),
+        **headline(box, ev, c.models, c.leads[0], win.test),
+    }
+    append_row(c.timeline, row)
+    state.save()
+    state.write_status(ev.day, f"{ev.truth} {ev.kind}: {action}")
+    print(f"{ev.day} {ev.truth:7s} {ev.kind:8s} {win.label}/test {win.test} "
+          f"days={ndays:3d}  {action}  ({row['wall_min']} min)", flush=True)
+    return True
+
+
+# ── the clock (--step) ──────────────────────────────────────────────────────────────────
+def read_clock(path: Path) -> dict:
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def write_clock(path: Path, clock: dict) -> None:
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(clock, indent=1))
+    os.replace(tmp, path)
+
+
+def next_clock(prev: date | None, start: date, end: date, step_days: int) -> date:
+    """The date the next step moves to: the first step lands on ``start`` + step - 1
+    (so a week from 1 Jan ends on 7 Jan), and the clock never passes ``end``."""
+    nxt = (start - timedelta(days=1) if prev is None else prev) + timedelta(days=step_days)
+    return min(nxt, end)
+
+
+def step(a, evs, c: Ctx, truths) -> int:
+    """One notch of the clock: events due, then the downloads up to the new date."""
+    lock_path = c.box.ops / "step.lock"
+    lock = open(lock_path, "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("another step is still running: skipped", flush=True)
+        with open(c.box.ops / "skipped.log", "a") as fh:   # steps.csv keeps one layout
+            fh.write(f"{datetime.now(timezone.utc).isoformat(timespec='seconds')} "
+                     "busy, skipped\n")
+        return 0
+    clock_path = c.box.ops / "clock.json"
+    clock = read_clock(clock_path)
+    prev = date.fromisoformat(clock["clock"]) if clock.get("clock") else None
+    if prev is not None and prev >= a.end:
+        print(f"clock at {prev}: the run is finished", flush=True)
+        return 0
+    t0 = time.time()
+    today = next_clock(prev, a.start, a.end, a.step_days)
+    write_clock(clock_path, {**clock, "clock": prev.isoformat() if prev else None,
+                             "moving_to": today.isoformat(), "started_utc":
+                             datetime.now(timezone.utc).isoformat(timespec="seconds")})
+    print(f"── step to {today} ({today:%a}) ──", flush=True)
+    ran = [f"{e.truth} {e.kind} {e.day}" for e in evs if e.day <= today and run_event(e, c)]
+    # Downloads between events: the truth grows every step, scored or not.
+    for t in truths:
+        year = cal.window(today, t).test
+        c.truths.bring(t, year, cal.downloadable(t, today, year))
+    held = {t: online.held_days(c.box.truth_dst(t, cal.window(today, t).test)) for t in truths}
+    row = {
+        "wall_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "clock": today.isoformat(),
+        "note": "; ".join(ran) if ran else "downloads only",
+        **{f"{t}_held_to": (h[-1].isoformat() if h else "") for t, h in held.items()},
+        **{f"{t}_days": len(h) for t, h in held.items()},
+        "fetched_days": c.truths.got["days"], "fetch_mb": round(c.truths.got["mb"], 2),
+        "step_min": round((time.time() - t0) / 60, 2),
+        "fetch_problems": " | ".join(dict.fromkeys(c.truths.notes)),
+    }
+    append_row(c.box.ops / "steps.csv", row)
+    write_clock(clock_path, {"clock": today.isoformat(), "start": a.start.isoformat(),
+                             "end": a.end.isoformat(), "step_days": a.step_days,
+                             "finished": today >= a.end,
+                             "next_events": [f"{e.day} {e.truth} {e.kind}"
+                                             for e in evs if e.day > today][:3],
+                             "updated_utc": row["wall_utc"]})
+    c.state.write_status(today, f"step to {today}: {row['note']}")
+    print(f"   step done in {row['step_min']} min; held "
+          + ", ".join(f"{t} to {row[f'{t}_held_to'] or '-'}" for t in truths), flush=True)
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--start", default="2025-01-01", type=date.fromisoformat)
@@ -292,6 +538,11 @@ def main(argv=None) -> int:
     ap.add_argument("--dry", action="store_true", help="list the events, run nothing")
     ap.add_argument("--no-backfill", dest="backfill", action="store_false",
                     help="skip the go-live backfill of the year before --start")
+    ap.add_argument("--truth-source", choices=("archive", "online"), default="archive",
+                    help="the test year's truth: cut from --source, or downloaded")
+    ap.add_argument("--step", action="store_true",
+                    help="move the clock on by --step-days, run what is due, exit")
+    ap.add_argument("--step-days", type=int, default=7)
     a = ap.parse_args(argv)
 
     models = [m for m in a.models.split(",") if m]
@@ -329,87 +580,15 @@ def main(argv=None) -> int:
            "VERIFICATION_COUNTRY": "Tanzania"}
     logs = box.ops / "logs"
     logs.mkdir(parents=True, exist_ok=True)
-    timeline = box.ops / "timeline.csv"
+    c = Ctx(box, state, Truths(box, a.truth_source, models), models, leads, env, logs,
+            box.ops / "timeline.csv", a.n_jobs, a.start)
 
+    if a.step:
+        return step(a, evs, c, truths)
     for ev in evs:
-        st = state.stamp(ev.truth)
-        if ev.kind == "backfill":
-            backfill(box, ev, cal.backfill_window(a.start.year), models, leads, env,
-                     logs, a.n_jobs, state, timeline)
-            continue
-        if state.done(ev.truth, ev.day):
+        if not run_event(ev, c):
             print(f"{ev.day} {ev.truth} {ev.kind}: done before, skipped")
-            continue
-        log = logs / f"{ev.day}_{ev.truth}_{ev.kind}.log"
-        t0 = time.time()
-        timings = {"cal_s": 0.0, "score_s": 0.0, "idr_gb": 0.0, "calibrated": [], "raw": []}
-        fit_s = 0.0
-
-        if ev.kind == "tick":
-            win = cal.window(ev.day, ev.truth)
-        else:                                   # rescore the finished year with its old fit
-            win = cal.retrain_window(ev.day)
-            if st.train_end != win.train[-1]:
-                raise SystemExit(f"{ev.truth}: the stamp says the fit ends in {st.train_end}, "
-                                 f"the {ev.day} retrain expects {win.train[-1]}")
-        box.link_truth(ev.truth, win.train)
-        last = cal.visible(ev.truth, ev.day, win.test).last
-        written, ndays = (box.write_cut_truth(ev.truth, win.test, last)
-                          if box.truth_src(ev.truth, win.test).exists() else (None, 0))
-        prev = st.last_day
-        new = written is not None and (prev is None or written.isoformat() > prev)
-
-        if ndays == 0:
-            action = f"no {win.test} truth published yet"
-        elif not new and ev.kind == "tick":
-            action = "no new truth: nothing to do"
-        else:
-            timings = score(box, ev, win, models, leads, env, log, a.n_jobs)
-            action = "scored" if ev.kind == "tick" else "rescored with the full year"
-
-        if ev.kind == "retrain":
-            frozen = freeze(box, ev, win)
-            st.frozen.append(win.label)
-            new_win = cal.Window(win.train + (win.test,), win.test + 1)
-            box.link_truth(ev.truth, new_win.train)
-            # Change M would save this fit; here it is timed, then discarded. There is no
-            # year-after on this machine to test it on, so it is fitted against the last
-            # year (its scores are not kept).
-            for m in models:
-                if cal.calibrated(box.forecast_years(ev.variable, m), new_win.train):
-                    cmd = [sys.executable, "-m", "calibration.run", "--variable", ev.variable,
-                           "--model", m, "--leads", ",".join(map(str, leads)),
-                           "--train-years", ",".join(map(str, new_win.train)),
-                           "--test-year", str(win.test), "--product", ev.truth]
-                    fit_s += run(cmd, env, log)
-            shutil.rmtree(box.idr_dir(ev.truth), ignore_errors=True)
-            st.train_end = new_win.train[-1]
-            action += f"; frozen under {frozen.relative_to(box.home)}; fit {new_win.label} " \
-                      f"timed ({fit_s / 60:.1f} min), discarded"
-
-        if written is not None:
-            st.last_day = max(written.isoformat(), prev or "")
-        st.last_event = ev.day.isoformat()
-        row = {
-            "sim_date": ev.day.isoformat(), "event": ev.kind, "truth": ev.truth,
-            "variable": ev.variable, "window": win.label, "test_year": win.test,
-            "visible_to": written.isoformat() if written else "", "days_visible": ndays,
-            "action": action,
-            "calibrated": " ".join(timings["calibrated"]), "raw": " ".join(timings["raw"]),
-            "calibrate_min": round(timings["cal_s"] / 60, 2),
-            "score_min": round(timings["score_s"] / 60, 2),
-            "refit_min": round(fit_s / 60, 2),
-            "wall_min": round((time.time() - t0) / 60, 2),
-            "idr_gb_peak": round(timings["idr_gb"], 2),
-            "sandbox_gb": round(box.disk_gb(), 2),
-            **headline(box, ev, models, leads[0], win.test),
-        }
-        append_row(timeline, row)
-        state.save()
-        state.write_status(ev.day, f"{ev.truth} {ev.kind}: {action}")
-        print(f"{ev.day} {ev.truth:7s} {ev.kind:8s} {win.label}/test {win.test} "
-              f"days={ndays:3d}  {action}  ({row['wall_min']} min)", flush=True)
-    print(f"timeline: {timeline}")
+    print(f"timeline: {c.timeline}")
     return 0
 
 
