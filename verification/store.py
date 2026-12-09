@@ -97,9 +97,6 @@ PRODUCTS: dict[str, TruthProduct] = {
     # measures agreement with another model's analysis — a second opinion, not a
     # substitute for CHIRTS.
     "era5": TruthProduct(name="era5", label="ERA5"),
-    # CHC satellite-gauge rainfall (v2.0). No values over water, and its rain day runs
-    # 00-00 UTC, six hours earlier than the forecasts' 06-06 UTC window.
-    "chirps": TruthProduct(name="chirps", label="CHIRPS"),
     # NASA GPM IMERG V07B daily rainfall, on its own 0.1 deg cells, day 00-00 UTC. Stored
     # as the day's mean rate in mm/hr: readers convert by its units (obs_in_daily_units).
     "imerg": TruthProduct(name="imerg", label="IMERG"),
@@ -456,11 +453,11 @@ def obs_in_daily_units(da, variable: str):
     """A truth field in the variable's daily units: mm/day for rain, as stored for others.
 
     Every reader of a rain truth assumes mm/day (the thresholds are daily totals, and the
-    calibration divides by 24 to reach the forecasts' mm/hr). CHIRPS and the gauges are
+    calibration divides by 24 to reach the forecasts' mm/hr). Gauges are
     stored that way; IMERG is stored as the day's mean rate in mm/hr. The file's own
     ``units`` decides, so a product in mm/hr is multiplied by 24 here instead of being
     silently read as 24 times too little. A rain field with no ``units`` is taken as
-    mm/day (the CHIRPS and gauge files written before units were checked); a unit this
+    mm/day (the gauge files written before units were checked); a unit this
     function does not know raises rather than guessing.
     """
     if not VARIABLES[variable].to_rate:

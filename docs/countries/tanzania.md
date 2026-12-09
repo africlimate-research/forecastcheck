@@ -132,6 +132,10 @@ The rain forecasts come from the bucket's `raw/imerg/precipitation/` (already on
 grid) and land in `forecast/gridded/precipitation/` like the others; the fetch refuses a
 variable found both there and in `raw/gridded/`, since one folder cannot hold two grids.
 
+Rain is scored against IMERG only. The bucket also holds CHIRPS rain, which the fetch does
+not download. A `data/tanzania/truth/chirps/` folder left by an earlier fetch is ignored by
+step 8 and can be deleted.
+
 `dem.nc` (elevation, for the altitude bands) is copied last. If it is missing (the fetch
 was interrupted, or a pen drive held no `assets/` folder), step 8 fetches it from the
 bucket on its own; without bucket access the run goes on, with no altitude bands.
@@ -230,8 +234,7 @@ In **`config/verification.toml`** under `[Tanzania.*]`:
 | Regions | 31 regions and 170 districts (`verification/assets/admin_boundaries/tanzania/`) |
 
 The rungs were checked on 2020 inside Tanzania: rain ≥ 1 mm falls on 32 % of IMERG
-cell-days and ≥ 60 mm on 0.35 % (26 % and 0.3 % on CHIRPS, which the ladder was first set
-on); Tmax ≥ 30 °C on 40 % and ≥ 35 °C on 0.6 %.
+cell-days and ≥ 60 mm on 0.35 %; Tmax ≥ 30 °C on 40 % and ≥ 35 °C on 0.6 %.
 
 **Seasons follow TMA's two rainfall regimes.** The north, the north-east and the coast are
 bimodal: read `ond` (Vuli) and `mam` (Masika). The centre, west and south are unimodal:
@@ -275,6 +278,6 @@ Read once before quoting a number.
   to Tanzania.
 - **The test years must come after 2021** (2022, 2024, 2025); CHIRTS runs to the end of
   2025, IMERG to 30 September 2025.
-- **Rain scores are 0.1° scores.** IMERG is coarser than CHIRPS (0.05°): one rain cell is
+- **Rain scores are 0.1° scores.** IMERG is coarser than CHIRTS (0.05°): one rain cell is
   four temperature cells, so a district holds about a quarter as many rain cells as the
   counts below, which are for the 0.05° grid.

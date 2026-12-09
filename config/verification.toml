@@ -22,7 +22,7 @@
 # ═════════════════════════════════════════════════════════════════════════ Tanzania
 # Three variables, from TMA's folder (GraphCast, IFS, AIFS single and ensemble): rainfall
 # (mm/day) against IMERG (0.1°), Tmax (degC) against CHIRTS-ERA5 (0.05°). Rungs checked on 2020 inside Tanzania:
-#   rain  1 mm on 32 % of IMERG cell-days, 60 mm on 0.35 % (7,935 cells; CHIRPS: 26 %, 0.3 %)
+#   rain  1 mm on 32 % of IMERG cell-days, 60 mm on 0.35 % (7,935 cells)
 #   Tmax on the 30,817 CHIRTS cells:
 #   Tmax  30 degC on 40 %, 35 degC on 0.6 % (36 degC: 0.09 %, too rare for a district)
 [Tanzania.thresholds]

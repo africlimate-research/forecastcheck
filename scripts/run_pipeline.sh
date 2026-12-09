@@ -92,6 +92,12 @@ truths() {
   for d in "$data"/truth/*/"$1"; do
     [ -d "$d" ] || continue
     name=$(basename "$(dirname "$d")")
+    # CHIRPS left by an earlier fetch: rain is scored against IMERG only, and CHIRPS is
+    # on another grid than the rain forecasts, so scoring it would stop the run.
+    if [ "$name" = chirps ]; then
+      echo "note: $d ignored (CHIRPS is not used; rain is scored against IMERG)" >&2
+      continue
+    fi
     [ -z "$PRODUCT_FILTER" ] || [ "$name" = "$PRODUCT_FILTER" ] || continue
     echo "$name"
   done

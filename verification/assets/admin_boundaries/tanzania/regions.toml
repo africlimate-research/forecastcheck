@@ -5,7 +5,7 @@
 # carrying its region (ADM1_EN) in the same file. The 31 regions, mainland and Zanzibar,
 # are built as unions of their districts, so a region can never disagree with the
 # districts inside it. Geometry simplified with shared edges kept (0.005°, a tenth of a
-# CHIRPS cell). geoBoundaries' TZA ADM1 was not used: several of its region names sit on
+# 0.05° cell). geoBoundaries' TZA ADM1 was not used: several of its region names sit on
 # the wrong polygons (its "Dodoma" lies over Geita).
 #
 # A copy at data/tanzania/assets/regions/regions.toml, if present, overrides this one.

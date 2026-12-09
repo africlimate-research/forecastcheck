@@ -632,7 +632,7 @@ def test_p8_a_product_held_on_disk_is_usable_without_being_named():
         held = s.for_product("natgauges")                    # held on disk: accepted
         assert "/natgauges/station/" in str(
             held.truth(target=STATION, variable="precipitation", year=2022))
-        assert s.for_product("chirps").product == "chirps"  # known by name: accepted
+        assert s.for_product("imerg").product == "imerg"    # known by name: accepted
 
         try:
             s.for_product("natguages")                       # a typo: refused

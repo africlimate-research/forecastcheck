@@ -1,5 +1,5 @@
 """Rain truth units: a truth stored in mm/hr (IMERG) must read exactly like the same
-rain stored in mm/day (CHIRPS, gauges).
+rain stored in mm/day (gauges).
 
 Every rain reader assumes mm/day (thresholds are daily totals; the calibration divides
 by 24 to reach the forecasts' mm/hr). Without the conversion an mm/hr truth is read 24
@@ -41,7 +41,7 @@ def test_hourly_rate_becomes_daily_total(units):
 
 @pytest.mark.parametrize("units", ["mm/day", "mm d-1", "mm", None])
 def test_daily_total_and_unlabelled_are_unchanged(units):
-    # No units: the CHIRPS and gauge files written before units were checked.
+    # No units: the gauge files written before units were checked.
     out = obs_in_daily_units(_rain(_DAILY, units), "precipitation")
     np.testing.assert_array_equal(out.values, _DAILY)
 
@@ -71,12 +71,12 @@ def _write_truth(root, product, values, units):
 
 @pytest.mark.parametrize("product,values,units", [
     ("imerg", _DAILY / 24.0, "mm/hr"),
-    ("chirps", _DAILY, "mm/day"),
+    ("era5", _DAILY, "mm/day"),
 ])
 def test_readers_agree_whatever_the_stored_unit(tmp_path, monkeypatch,
                                                 product, values, units):
     """The calibration reads mm/hr and the verification's threshold samples read mm/day,
-    for an IMERG-style and a CHIRPS-style file holding the same rain."""
+    for an IMERG-style (mm/hr) and an mm/day file holding the same rain."""
     monkeypatch.setenv("VERIFICATION_COUNTRY", "Tanzania")
     monkeypatch.setenv("VERIFICATION_DATA_ROOT", str(tmp_path))
     monkeypatch.setenv("VERIFICATION_TRUTH_PRODUCT", product)

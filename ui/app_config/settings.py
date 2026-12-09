@@ -244,7 +244,7 @@ _FORECAST_LABELS: dict[str, str] = {
     # they are the same model.
     "aifs_single": "AIFS-SINGLE", "aifs_ens": "AIFS-ENS", "fgn": "FGN",
     "fuxi": "FUXI", "pangu": "Pangu",
-    "chirps_gefs": "CHIRPS-GEFS", "ifs_ens": "IFS-ENS",
+    "ifs_ens": "IFS-ENS",
     "ifs_ens_dynamical": "IFS-ENS-Dynamical",
 }
 # Forecasts whose archive holds only a subset of each year's days, token -> days.

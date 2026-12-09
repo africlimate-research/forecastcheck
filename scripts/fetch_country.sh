@@ -196,6 +196,13 @@ for shape in gridded station; do
     products=$(ls_dirs "target/$shape/$bucket_var")
     for product in $products; do
       lower=$(printf '%s' "$product" | tr '[:upper:]' '[:lower:]')
+      # Tanzania's rain is scored against IMERG only. The bucket also holds CHIRPS rain,
+      # on the 0.05 deg temperature grid, which the rain forecasts (IMERG's 0.1 deg
+      # cells) cannot be scored against: it is not fetched.
+      if [ "$lower" = chirps ]; then
+        echo "── truth: $var, chirps ($shape): not fetched (rain is scored against IMERG)"
+        continue
+      fi
       echo "── truth: $var, $lower ($shape)"
       [ -n "$DRY" ] || mkdir -p "$DEST/truth/$lower/$shape/$var"
       sync_tree "$SOURCE/target/$shape/$bucket_var/$product" "$DEST/truth/$lower/$shape/$var"
