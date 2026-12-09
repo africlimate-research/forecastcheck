@@ -63,6 +63,7 @@ from ui.utils.geo import (annual_spatial_grid, apply_band, band_monthly_means,
                           regional_season_mean)
 from ui.utils.regions import mask_region
 from verification.rolling import is_rolling, year_label
+from ui.components.monthly_chart import add_year_bands
 
 #: ALTITUDE selector sentinel — every band, i.e. no elevation filter.
 ALL_BANDS = "All altitudes"
@@ -512,6 +513,23 @@ def _load_all_years(menu, cfg, root):
     return out
 
 
+def _rolling_span_of(cfg, year_maps, root):
+    """The 12-month view's Span (which months come from which year), or None when the
+    page shows calendar years."""
+    if not is_rolling(cfg.get("year")):
+        return None
+    from ui.services.engine import rolling_span
+    for _y, (lt_map, rs) in year_maps.items():
+        lead = cfg.get("lead") or (rs["leads"][0] if rs["leads"] else None)
+        if lead is None:
+            continue
+        got = rolling_span(cfg["forecast"], rs["native_var"], cfg["truth"],
+                           rs["storage_metric"], lead, root=root)
+        if got:
+            return got[0]
+    return None
+
+
 def _multi_year_monthly(year_maps, lead, region, band="all") -> np.ndarray | None:
     arrs = []
     for lt_map, _ in year_maps.values():
@@ -619,6 +637,13 @@ def _seasonal_section(menu, root, region, cfg, view, xaxis="Month") -> None:
         # for Yearly), in season order.
         idx = [m - 1 for m in months] if months else list(range(12))
         xlab = [_MONTH_NAMES[i] for i in idx]
+        span = _rolling_span_of(cfg, year_maps, root)
+        if span is not None:
+            # Last 12 months: oldest month first, each with its year (Mar 24 … Feb 25),
+            # not Jan … Dec with this year's months ahead of last year's.
+            chrono = [(y, m) for y, m in span.chronological() if m - 1 in set(idx)]
+            idx = [m - 1 for _, m in chrono]
+            xlab = [f"{_MONTH_NAMES[m - 1]} {y % 100:02d}" for y, m in chrono]
         fig = go.Figure()
         drew = False
         for i, (fc, tr, name) in enumerate(_series_keys(cfg)):
@@ -643,6 +668,7 @@ def _seasonal_section(menu, root, region, cfg, view, xaxis="Month") -> None:
                 x=xlab, y=cm[idx], mode="lines", name="Climatology",
                 line=dict(color=NAVY, width=2, dash="dash"),
                 hovertemplate="Clim %{x}: %{y:.4f}<extra></extra>"))
+        add_year_bands(fig, xlab)                 # 12-month view: each year's months marked
         _line_layout(fig, y_title=f"{metric_label(cfg['metric'])}"
                      f"{f' ({unit})' if unit else ''}", height=500)
         st.plotly_chart(fig, width="stretch")

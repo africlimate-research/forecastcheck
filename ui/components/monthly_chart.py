@@ -309,7 +309,7 @@ def _build_figure(
             ),
         ))
 
-    _add_year_bands(fig, labels_sel)
+    add_year_bands(fig, labels_sel)
 
     _u = f" ({unit})" if unit else ""
     y_title = f"<b>{metric_key.upper()}{_u}</b>"
@@ -371,7 +371,7 @@ def year_segments(labels: list[str]) -> list[tuple[str, int, int]]:
     return out
 
 
-def _add_year_bands(fig: go.Figure, labels: list[str]) -> None:
+def add_year_bands(fig: go.Figure, labels: list[str]) -> None:
     """Shade each year's months and write the year above them (12-month view)."""
     segs = year_segments(labels)
     for k, (year, i, j) in enumerate(segs):
