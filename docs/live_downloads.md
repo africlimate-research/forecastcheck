@@ -8,6 +8,10 @@ for that, in order. It takes about 30 minutes, most of it waiting for an account
 The past years (the archive used for training) are handed over once and are not
 downloaded: see the handover in [OPERATIONAL_PLAN.md](../OPERATIONAL_PLAN.md).
 
+The forecasts are downloaded too, by the Harmonizer: which models can be, and from
+where, is in [Forecasts: which models can be downloaded](#forecasts-which-models-can-be-downloaded)
+at the end of this page.
+
 ## What is downloaded, from where
 
 | | Rain | Temperature (daily maximum) |
@@ -135,6 +139,50 @@ come down in one go. What you see and what to do:
 
 A server that does not answer is given 15 seconds and one retry, so an outage costs a
 step a few seconds, not the schedule.
+
+## Forecasts: which models can be downloaded
+
+Checked on the providers' servers on 9 December 2026. **IFS, AIFS single and AIFS ens
+are open** (no account, a mirror keeps every day) and the Harmonizer already reads them.
+FGN needs the agency's own Google access. The GraphCast we trained on is no longer
+published anywhere.
+
+| Model | Provider | Where to download | Access | Format and grid | Lead time | Published (00z run) | How far back | In our training |
+|---|---|---|---|---|---|---|---|---|
+| **IFS** (HRES, deterministic) | ECMWF open data | `https://data.ecmwf.int/forecasts/{YYYYMMDD}/00z/ifs/0p25/oper/`; mirrors: AWS `s3://ecmwf-forecasts` (`https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com`), Google `gs://ecmwf-open-data` | open, no account | GRIB2, 0.25° | 0–360 h (15 days) | ~08:40–09:00 UTC | ECMWF site: last 4 days; AWS: since 18 Jan 2023 | yes: 2018–2022, 2024–2025 |
+| **AIFS single** (deterministic) | ECMWF open data | `…/{YYYYMMDD}/00z/aifs-single/0p25/oper/`, same mirrors | open | GRIB2, 0.25° | 0–360 h | ~05:30–07:00 UTC | as IFS | yes: 2016–2025 (~8 runs a month) |
+| **AIFS ens** (ensemble) | ECMWF open data | `…/{YYYYMMDD}/00z/aifs-ens/0p25/enfo/`, same mirrors | open | GRIB2, 0.25°, control + members | 0–360 h | ~05:30–07:00 UTC | as IFS | yes: 2016–2023 |
+| **IFS ens** (ensemble) | ECMWF open data | `…/{YYYYMMDD}/00z/ifs/0p25/enfo/`, same mirrors | open | GRIB2, 0.25° | 0–360 h | ~08:40–09:00 UTC | as IFS | no hindcast |
+| **FGN** (WeatherNext 2) | Google WeatherNext | BigQuery `gcp-public-data-weathernext.weathernext_2_0_0`, Earth Engine, Zarr on GCS (`gs://weathernext/…`) | **gated**: the WeatherNext data request form, with the agency's own Google account | Zarr / BigQuery, 0.25°, 64 members | 15 days | ~06:50 UTC (when last measured) | real-time set since 2025 | yes: 2022–2025 |
+| **WeatherNext 3** | Google WeatherNext | BigQuery, Earth Engine (0.05° and 0.1° datasets) | **gated**, same form | 0.05° / 0.1° surface, 0.25° pressure levels | 15 days | hourly initialisations | since Aug 2026 | no: needs a hindcast |
+| **AIGFS** (NOAA, GraphCast-based) | NOAA (EAGLE) on AWS | `s3://noaa-nws-graphcastgfs-pds/aigfs.{YYYYMMDD}/` (`https://noaa-nws-graphcastgfs-pds.s3.amazonaws.com`) | open | GRIB2, 0.25°, 6-hourly steps | 0–384 h | daily | since 16 Apr 2026 (this layout) | no: a different model from our GraphCast |
+
+No longer published in real time:
+
+| Model | Was published by | Ended |
+|---|---|---|
+| **GraphCast** (WeatherNext Graph), the one in our training | Google WeatherNext | deprecated 29 July 2026 |
+| GraphCastGFS (NOAA's GraphCast run, from NOAA's own analysis) | NOAA, AWS `graphcastgfs.*` | last run 5 May 2026 |
+| GenCast (WeatherNext Gen) | Google WeatherNext | deprecated 29 July 2026 |
+
+What it means for operation:
+
+- **IFS, AIFS single and AIFS ens** run as trained. ECMWF's own site keeps only four
+  days, so a machine that was off longer catches up from the AWS or Google mirror.
+- **FGN** runs once the agency has its own WeatherNext access. Google keeps WeatherNext 2
+  for existing users and recommends WeatherNext 3 for new projects, so plan its successor.
+- **GraphCast** has no real-time source. To decide with the team: drop it, replace it
+  (WeatherNext 3 or AIGFS, either one with a new hindcast to train the IDR on), or run
+  GraphCast in-house from its open weights starting from ECMWF's open IFS analysis (a GPU
+  and setup; its starting conditions differ slightly from the runs we trained on).
+
+The publication times were measured on our machines earlier this year; the paths, lead
+lengths and archive dates were read on the servers on 9 Dec 2026; the WeatherNext details
+come from Google's pages ([WeatherNext 2](https://developers.google.com/weathernext/guides/models-wn2),
+[WeatherNext 3](https://developers.google.com/weathernext/guides/models),
+[WeatherNext Graph](https://developers.google.com/weathernext/guides/models-wn-graph),
+[deprecation](https://developers.google.com/weathernext/guides/deprecation)), and the NOAA
+ones from [GribStream](https://gribstream.com/blog/noaa-ai-gfs-aigfs-aigefs-hgefs-operational).
 
 ## What could change at the providers
 
