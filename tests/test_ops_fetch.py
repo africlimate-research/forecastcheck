@@ -233,7 +233,7 @@ def test_the_live_banner_reads_the_clock_and_the_last_step(tmp_path):
         "clock,imerg_held_to,chirts_held_to\n2025-03-11,2025-03-10,2025-01-31\n")
     (tmp_path / "status.json").write_text(json.dumps({"last": "imerg tick: scored"}))
     text = live.banner_text(tmp_path)
-    assert "2025-03-11" in text and "IMERG to 2025-03-10" in text
+    assert "simulated date: **2025-03-11**" in text and "IMERG to 2025-03-10" in text
     assert "CHIRTS to 2025-01-31" in text and "next: 2025-03-17 imerg tick" in text
 
 
@@ -241,9 +241,9 @@ def test_the_banner_says_where_a_running_step_is_going(tmp_path):
     import json
     from ui.services import live
     (tmp_path / "clock.json").write_text(json.dumps({"clock": None, "moving_to": "2025-01-07"}))
-    assert "go-live → 2025-01-07" in live.banner_text(tmp_path)
+    assert "simulated date: **start → 2025-01-07**" in live.banner_text(tmp_path)
     (tmp_path / "clock.json").write_text(json.dumps({"clock": "2025-01-07", "moving_to": "2025-01-14"}))
-    assert "2025-01-07 → 2025-01-14" in live.banner_text(tmp_path)
+    assert "simulated date: **2025-01-07 → 2025-01-14**" in live.banner_text(tmp_path)
 
 
 def test_model_stages_run_side_by_side_when_asked(tmp_path, monkeypatch):

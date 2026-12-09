@@ -50,10 +50,10 @@ def banner_text(ops_dir: Path | None = None) -> str | None:
     except (OSError, ValueError):
         return None
     if c.get("moving_to"):                  # a step is running: say where it is going
-        when = f"**{c.get('clock') or 'go-live'} → {c['moving_to']}** (step running)"
+        when = f"**{c.get('clock') or 'start'} → {c['moving_to']}**"
     else:
         when = f"**{c.get('clock') or '-'}**"
-    parts = [f"**Live replay** · simulated date {when}"]
+    parts = [f"**Live replay** · simulated date: {when}"]
     if c.get("moving_to"):
         now = running_text(ops, c.get("started_utc"), c.get("now"))
         if now:
