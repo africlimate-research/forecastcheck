@@ -25,7 +25,7 @@ HARMONIZER=${HARMONIZER:-$HOME/Local_Harmonizer}
 DROP=${DROP:-$HOME/forecastcheck-ops/harmonised}
 START=${START:-2026-01-01}
 END=${END:-$(date -u +%F)}
-PASSES=${PASSES:-3}
+PASSES=${PASSES:-5}
 SRUN=${SRUN:-"srun -p batch -N 1 -n 1 -c 4 --mem=16G -t 1:00:00 --job-name=lh-$MODEL"}
 
 cd "$HARMONIZER" || exit 1
@@ -46,9 +46,14 @@ for pass in $(seq 1 "$PASSES"); do
     [[ -e "$DROP/.published/$MODEL/$d" ]] && continue
     todo=$((todo + 1))
     t0=$(date +%s)
-    $SRUN env/bin/python -u forecast.py --model "$MODEL" --init-date "$d" \
-        --country tanzania --variable precipitation --variable temperature_max \
-        --local-out "$DROP" > "$DROP/.published/$MODEL.$d.log" 2>&1
+    # Written to a folder on the node first, then copied into DROP: several nodes
+    # creating folders in the shared DROP at once failed one run in three with
+    # FileExistsError (the shared file system's directory cache across nodes).
+    $SRUN bash -c 'set -e
+      out=$(mktemp -d "${TMPDIR:-/tmp}/lh.XXXXXX"); trap "rm -rf $out" EXIT
+      env/bin/python -u forecast.py --model "$1" --init-date "$2" --country tanzania \
+          --variable precipitation --variable temperature_max --local-out "$out"
+      cp -r "$out"/. "$3"/' _ "$MODEL" "$d" "$DROP" > "$DROP/.published/$MODEL.$d.log" 2>&1
     rc=$?
     if [[ $rc -eq 0 ]]; then
       touch "$DROP/.published/$MODEL/$d"
