@@ -66,7 +66,11 @@ def render(
     incomplete_info:        dict[str, dict[str, list[str]]] | None = None,
     include_header:         bool                              = True,
     altitude_band:          str                               = "all",
+    span=None,
 ) -> None:
+    """``span`` (a ``verification.rolling.Span``) marks the Last-12-months view: the
+    months then run oldest to newest (``Feb 24`` … ``Jan 25``), each labelled with its
+    year, instead of Jan … Dec of one calendar year."""
     if include_header:
         render_header(metric_key, clim_monthly)
 
@@ -121,28 +125,10 @@ def render(
 
     with col_months:
         st.markdown(f"<div style='{_label_style}'>📅 Month Range</div>", unsafe_allow_html=True)
-        c_from, c_to = st.columns(2)
-        with c_from:
-            month_start = st.selectbox(
-                "From", options=_MONTH_LABELS, index=0,
-                key="monthly_start", label_visibility="visible",
-            )
-        with c_to:
-            month_end = st.selectbox(
-                "To", options=_MONTH_LABELS, index=11,
-                key="monthly_end", label_visibility="visible",
-            )
-
-    i_start = _MONTH_LABELS.index(month_start)
-    i_end   = _MONTH_LABELS.index(month_end)
-
-    # Support wrap-around seasons like DJF (Dec → Feb)
-    if i_start <= i_end:
-        month_indices = list(range(i_start, i_end + 1))
-    else:
-        month_indices = list(range(i_start, 12)) + list(range(0, i_end + 1))
-
-    labels_sel = [_MONTH_LABELS[i] for i in month_indices]
+        if span is not None:
+            month_indices, labels_sel = _rolling_range(span)
+        else:
+            month_indices, labels_sel = _calendar_range()
 
     # Paint the loading card IMMEDIATELY, before fingerprint computation
     # or the figure build runs. Same pattern as the Lead-Time and
@@ -156,7 +142,8 @@ def render(
 
     clim_key = round(float(np.mean(clim_monthly)), 10) if clim_monthly is not None else None
     fp  = _fingerprint(model_results, metric_key, region, selected_lt, clim_key,
-                       tuple(month_indices), model_monthly_overrides) + (unit, altitude_band)
+                       tuple(month_indices), model_monthly_overrides) + (
+                           unit, altitude_band, tuple(labels_sel))
     fig = _FIGURE_CACHE.get(fp)
     if fig is None:
         fig = _build_figure(
@@ -322,6 +309,8 @@ def _build_figure(
             ),
         ))
 
+    _add_year_bands(fig, labels_sel)
+
     _u = f" ({unit})" if unit else ""
     y_title = f"<b>{metric_key.upper()}{_u}</b>"
 
@@ -364,6 +353,76 @@ def _build_figure(
                         font=dict(size=13, color="#111827")),
     )
     return fig
+
+
+def year_segments(labels: list[str]) -> list[tuple[str, int, int]]:
+    """(year, first, last position) of each run of labels from one year. Labels with a
+    year read ``Feb 24``; plain ``Jan`` … ``Dec`` (one calendar year) give no segments."""
+    out: list[tuple[str, int, int]] = []
+    for i, lab in enumerate(labels):
+        parts = lab.split()
+        if len(parts) != 2 or not parts[1].isdigit():
+            return []
+        year = f"20{parts[1]}"
+        if out and out[-1][0] == year:
+            out[-1] = (year, out[-1][1], i)
+        else:
+            out.append((year, i, i))
+    return out
+
+
+def _add_year_bands(fig: go.Figure, labels: list[str]) -> None:
+    """Shade each year's months and write the year above them (12-month view)."""
+    segs = year_segments(labels)
+    for k, (year, i, j) in enumerate(segs):
+        fig.add_vrect(x0=i - 0.5, x1=j + 0.5, layer="below", line_width=0,
+                      fillcolor="#F3F4F6" if k % 2 == 0 else "#FFFFFF", opacity=1.0)
+        fig.add_annotation(x=(i + j) / 2, xref="x", y=0.99, yref="paper", yanchor="top",
+                           text=f"<b>{year}</b>", showarrow=False,
+                           bgcolor="rgba(255,255,255,0.7)",
+                           font=dict(size=12, color="#374151", family="Inter"))
+        if k:                                           # the year boundary
+            fig.add_vline(x=i - 0.5, line=dict(color="#9CA3AF", width=1, dash="dot"))
+
+
+def _calendar_range() -> tuple[list[int], list[str]]:
+    """From/To over Jan … Dec of one calendar year; wraps for seasons like DJF."""
+    c_from, c_to = st.columns(2)
+    with c_from:
+        month_start = st.selectbox(
+            "From", options=_MONTH_LABELS, index=0,
+            key="monthly_start", label_visibility="visible",
+        )
+    with c_to:
+        month_end = st.selectbox(
+            "To", options=_MONTH_LABELS, index=11,
+            key="monthly_end", label_visibility="visible",
+        )
+    i_start = _MONTH_LABELS.index(month_start)
+    i_end = _MONTH_LABELS.index(month_end)
+    # Support wrap-around seasons like DJF (Dec → Feb)
+    if i_start <= i_end:
+        month_indices = list(range(i_start, i_end + 1))
+    else:
+        month_indices = list(range(i_start, 12)) + list(range(0, i_end + 1))
+    return month_indices, [_MONTH_LABELS[i] for i in month_indices]
+
+
+def _rolling_range(span) -> tuple[list[int], list[str]]:
+    """From/To over the 12-month view, oldest month first. Returns the stored month
+    indices (0 = Jan) in chart order and their labels with the year."""
+    labels = span.month_labels()
+    indices = [m - 1 for _, m in span.chronological()]
+    c_from, c_to = st.columns(2)
+    for key, default in (("monthly_start_r", labels[0]), ("monthly_end_r", labels[-1])):
+        if st.session_state.get(key) not in labels:      # a new month arrived: reset
+            st.session_state[key] = default
+    with c_from:
+        start = st.selectbox("From", options=labels, key="monthly_start_r")
+    with c_to:
+        end = st.selectbox("To", options=labels, key="monthly_end_r")
+    i, j = sorted((labels.index(start), labels.index(end)))
+    return indices[i:j + 1], labels[i:j + 1]
 
 
 def _render_empty_state(message: str) -> None:

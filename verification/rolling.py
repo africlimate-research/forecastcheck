@@ -88,6 +88,17 @@ class Span:
     def year_of(self, month: int) -> int:
         return self.year if month <= self.last_month else self.year - 1
 
+    def chronological(self) -> list[tuple[int, int]]:
+        """The span's (year, month) pairs, oldest first: months ``last_month+1 … 12`` of
+        the year before (when it was scored), then ``1 … last_month`` of ``year``. This is
+        the order a monthly chart reads them in; the stored month axis is 1 … 12."""
+        prev = [(self.year - 1, m) for m in self.previous_months] if self.has_previous else []
+        return prev + [(self.year, m) for m in self.current_months]
+
+    def month_labels(self) -> list[str]:
+        """``chronological`` as chart labels with the year: ``Feb 24`` … ``Jan 25``."""
+        return [f"{_abbr(m)} {y % 100:02d}" for y, m in self.chronological()]
+
     @property
     def label(self) -> str:
         if self.last_month == 12:

@@ -148,8 +148,9 @@ def _altitude_band_options(menu, region, variable, truth, metric, year, variants
     return []
 
 
-def _rolling_note(menu, variable, truth, metric, variants) -> str:
-    """Which months the 12-month view holds, from the first selected model's file."""
+def rolling_span_for(menu, variable, truth, metric, variants):
+    """The 12-month view's Span (which months, from which year), read from the first
+    selected model that has one; None when none has."""
     from ui.services.data_cache import ui_results_root
     from ui.services.engine import rolling_span
 
@@ -161,8 +162,14 @@ def _rolling_note(menu, variable, truth, metric, variants) -> str:
         got = rolling_span(fc, r["native_var"], truth, r["storage_metric"],
                            r["leads"][0], root=ui_results_root())
         if got:
-            return got[0].note()
-    return ""
+            return got[0]
+    return None
+
+
+def _rolling_note(menu, variable, truth, metric, variants) -> str:
+    """Which months the 12-month view holds, from the first selected model's file."""
+    span = rolling_span_for(menu, variable, truth, metric, variants)
+    return span.note() if span else ""
 
 
 # ── Main render ───────────────────────────────────────────────────────────

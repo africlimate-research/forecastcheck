@@ -16,7 +16,7 @@ from ui.backend.data_loader.climatology_loader import (
 from ui.components import (comparison_tab, insight_card,
                                         monthly_chart, spatial_map,
                                         time_serie_chart)
-from ui.components.filters import (FilterState,
+from ui.components.filters import (FilterState, rolling_span_for,
                                                 variant_display_name)
 from ui.services.data_cache import get_menu_index, ui_results_root
 from ui.services.loader import (LeadTimeData, load_daily_series,
@@ -650,7 +650,10 @@ def _charts_fragment(f: FilterState, subtract_clim: bool, altitude_band: str = "
         if subtract_clim and len(selected_years) > 1:
             seasonal_clim = _multi_year_clim_monthly(selected_years, f.truth, f.metric_key, f.region)
 
+        span = (rolling_span_for(get_menu_index(), f.variable, f.truth, f.metric_key,
+                                 f.selected_variants) if is_rolling(f.year) else None)
         monthly_chart.render(
+            span=span,
             model_results=all_data,
             metric_key=f.metric_key,
             region=f.region,

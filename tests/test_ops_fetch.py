@@ -328,3 +328,15 @@ def test_rows_land_under_their_own_column_names(tmp_path):
     assert list(rows[0]) == ["sim_date", "crps_ifs", "fetched_days"]
     assert [r["crps_ifs"] for r in rows] == ["2.05", "2.75", "2.24"]
     assert [r["fetched_days"] for r in rows] == ["", "5", ""]
+
+
+def test_the_12_month_chart_runs_oldest_to_newest_with_the_year():
+    from verification.rolling import Span
+    from ui.components.monthly_chart import year_segments
+    span = Span(2025, 1, True)                       # scored to January 2025
+    assert span.chronological()[0] == (2024, 2) and span.chronological()[-1] == (2025, 1)
+    labels = span.month_labels()
+    assert labels[0] == "Feb 24" and labels[-1] == "Jan 25" and len(labels) == 12
+    assert year_segments(labels) == [("2024", 0, 10), ("2025", 11, 11)]
+    assert year_segments(["Jan", "Feb"]) == []       # a calendar year: no bands
+    assert Span(2025, 3, False).month_labels() == ["Jan 25", "Feb 25", "Mar 25"]
