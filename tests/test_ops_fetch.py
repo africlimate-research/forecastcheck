@@ -451,3 +451,26 @@ def test_collect_maps_temperature_and_skips_missing_leads(tmp_path):
     assert r.files == 1
     assert (dest / "forecast/gridded/temperature_max/2026/aifs_ens/48h.nc").exists()
     assert not (dest / "forecast/gridded/temperature_max/2026/aifs_ens/24h.nc").exists()
+
+
+def test_scorable_leads_wait_until_a_forecast_day_is_inside_the_truth(tmp_path):
+    """First rain tick of the 2026 replay: runs from 1 Jan, IMERG to 4 Jan. Lead 3 (1 Jan
+    + 3 = 4 Jan) can be scored, leads 4-9 wait; a model without 2026 runs does not count."""
+    sim = _script()
+    box = sim.Sandbox(tmp_path / "sim", tmp_path / "data")
+    drop = tmp_path / "drop"
+    for d in (date(2026, 1, 1), date(2026, 1, 2)):
+        _dated(drop, "ifs", d, 24, 1.0)
+    _dated(drop, "aifs_ens", date(2026, 1, 2), 24, 1.0)
+    fc_collect.collect(drop, tmp_path / "data" / "tanzania", ["ifs", "aifs_ens"], [1],
+                       date(2026, 1, 7), variables=("precipitation",))
+    leads = list(range(1, 10))
+    # The latest first run decides (aifs_ens from 2 Jan): 2 Jan + 2 = 4 Jan.
+    assert sim.scorable_leads(box, "precipitation", ["ifs", "aifs_ens", "graphcast"],
+                              leads, 2026, date(2026, 1, 4)) == [1, 2]
+    assert sim.scorable_leads(box, "precipitation", ["ifs"], leads, 2026,
+                              date(2026, 1, 4)) == [1, 2, 3]
+    assert sim.scorable_leads(box, "precipitation", ["ifs"], leads, 2026,
+                              date(2026, 1, 18)) == leads
+    assert sim.scorable_leads(box, "precipitation", ["graphcast"], leads, 2026,
+                              date(2026, 1, 4)) == leads          # nothing to judge by

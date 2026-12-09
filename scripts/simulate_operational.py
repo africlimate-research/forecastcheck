@@ -181,6 +181,14 @@ class Sandbox:
             raise SystemExit(f"{truth}: no archive year before {year} to copy the format of")
         return base / f"{years[-1]}.nc"
 
+    def first_run(self, variable, model, year) -> date | None:
+        """The earliest run held in the model's year (lead day 1's file), or None."""
+        p = self.src / "forecast" / "gridded" / variable / str(year) / model / "24h.nc"
+        if not p.exists():
+            return None
+        with xr.open_dataset(p) as ds:
+            return date.fromisoformat(str(ds["time"].values.min())[:10])
+
     def forecast_years(self, variable, model) -> list[int]:
         base = self.src / "forecast" / "gridded" / variable
         return sorted(int(p.parent.name) for p in base.glob(f"*/{model}") if p.is_dir())
@@ -268,6 +276,18 @@ def _group_key(model: str, days: list[str], n_groups: int) -> str:
     if n_groups == 1:
         return model
     return f"{model}_d{days[0]}" + (f"-{days[-1]}" if len(days) > 1 else "")
+
+
+def scorable_leads(box, variable, models, leads, year, upto) -> list:
+    """The lead days with at least one forecast day inside the truth held to ``upto``, for
+    every model that has runs in ``year``: a run of day D at lead L covers day D+L. Early
+    in a year whose forecasts arrive run by run (the 2026 replay), the long leads have no
+    such day yet and wait for a later tick; with a full year of forecasts, all qualify."""
+    firsts = [f for f in (box.first_run(variable, m, year) for m in models) if f]
+    if upto is None or not firsts:
+        return list(leads)
+    first = max(firsts)
+    return [d for d in leads if first + timedelta(days=int(d)) <= upto]
 
 
 def score(box, ev, win, models, leads, env, log, n_jobs) -> dict:
@@ -476,11 +496,17 @@ def run_event(ev: Event, c: Ctx) -> bool:
     elif not new and ev.kind == "tick":
         action = "no new truth: nothing to do"
     else:
-        say(f"scoring {WHAT.get(ev.truth, ev.truth)}: {win.test} up to {last}"
-            if ev.kind == "tick" else
-            f"rescoring {WHAT.get(ev.truth, ev.truth)}: all of {win.test} (yearly retrain)")
-        timings = score(box, ev, win, c.models, c.leads, c.env, log, c.n_jobs)
-        action = "scored" if ev.kind == "tick" else "rescored with the full year"
+        leads = scorable_leads(box, ev.variable, c.models, c.leads, win.test, written)
+        if not leads:
+            action = "no lead day has a forecast day inside the truth yet"
+        else:
+            say(f"scoring {WHAT.get(ev.truth, ev.truth)}: {win.test} up to {last}"
+                if ev.kind == "tick" else
+                f"rescoring {WHAT.get(ev.truth, ev.truth)}: all of {win.test} (yearly retrain)")
+            timings = score(box, ev, win, c.models, leads, c.env, log, c.n_jobs)
+            action = "scored" if ev.kind == "tick" else "rescored with the full year"
+            if len(leads) < len(c.leads):
+                action += f" (lead days {','.join(map(str, leads))}; the others wait)"
 
     if ev.kind == "retrain":
         frozen = freeze(box, ev, win)
