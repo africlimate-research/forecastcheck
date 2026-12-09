@@ -26,6 +26,11 @@ settings are `deployments/tanzania.toml`, its regions and districts are under
 what, how to run the pipeline, and the known limits of the data. Read it before quoting
 a number.
 
+In operation, the current year's observations are downloaded from NASA (IMERG Late) and
+UCSB CHC (CHIRTS-ERA5) as they are published. What the agency sets up for that (a free
+NASA Earthdata account, `~/.netrc`, outgoing HTTPS to three servers) and the one-line
+check are in [docs/live_downloads.md](docs/live_downloads.md).
+
 ---
 
 ## Installation
@@ -171,6 +176,7 @@ naming the key. Old result files are not deleted; they stop being selected.
 | `deployments/tanzania.toml` | the country's settings |
 | `config/verification.toml` | thresholds, altitude bands, seasons |
 | `docs/countries/tanzania.md` | the country page |
+| `docs/live_downloads.md` | in operation: the Earthdata account, `~/.netrc`, network and check the agency sets up so the runner can download each new day of truth |
 | `scripts/` | `fetch_country.sh` (data) and `run_pipeline.sh` (whole pipeline), both for Tanzania |
 | `tools/compare_runs.py` | zero-tolerance diff of two output trees |
 | `tests/` | test suite |

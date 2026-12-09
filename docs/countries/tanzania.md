@@ -230,6 +230,18 @@ streamlit run ui/app.py          # http://localhost:8501
 
 Stop it with `Ctrl+C`. Restart it after a pipeline run, so it finds the new files.
 
+### 10. In operation: download each new day of truth
+
+To score the current year as it happens, the runner downloads IMERG Late and
+CHIRTS-ERA5 days from NASA and UCSB CHC as they are published. It needs a free NASA
+Earthdata account in `~/.netrc` and outgoing HTTPS to three servers; then check it with
+
+```bash
+python -m verification.ops.check --data data/tanzania
+```
+
+Every step, and what to do when a download fails: [docs/live_downloads.md](../live_downloads.md).
+
 ---
 
 ## Settings

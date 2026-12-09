@@ -372,3 +372,25 @@ def test_lead_days_split_into_parallel_groups(monkeypatch):
     monkeypatch.setenv("OPS_LEAD_GROUPS", "4")                       # 9 days: 3+3+3
     assert sum(len(x) for x in sim.lead_groups(days)) == 9
     assert sim.lead_groups([1]) == [["1"]]                            # never more than days
+
+
+def test_the_download_check_reads_the_netrc_without_showing_the_password(tmp_path, monkeypatch, capsys):
+    from verification.ops import check
+    f = tmp_path / "netrc"
+    monkeypatch.setenv("NETRC", str(f))
+    assert not check.check_netrc()                                     # missing
+    f.write_text("machine example.org login a password b\n"); f.chmod(0o600)
+    assert not check.check_netrc()                                     # no Earthdata line
+    f.write_text("machine urs.earthdata.nasa.gov login agency password s3cret\n")
+    f.chmod(0o644)
+    assert not check.check_netrc()                                     # readable by others
+    f.chmod(0o600)
+    assert check.check_netrc()
+    assert "s3cret" not in capsys.readouterr().out
+
+
+def test_the_download_check_picks_days_already_published():
+    from verification.ops import check
+    d = check.default_days(date(2026, 12, 9))
+    assert d["imerg"] == date(2026, 12, 6) and d["chirts"] == date(2026, 11, 1)
+    assert check.default_days(date(2026, 12, 4))["chirts"] == date(2026, 10, 1)

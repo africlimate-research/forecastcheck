@@ -716,12 +716,17 @@ for IMERG 2025, not 12 with three empty).
 ## The live replay on the cluster: truth downloaded online (change P, decided 8 Dec 2026)
 
 The replay above cut the 2025 truth from files we already had. This one pretends
-`wits-cluster` (the Wits mscluster) is the agency's machine on go-live day, 1 Jan 2025:
+`wits-cluster` (the Wits mscluster) is the agency's machine on go-live day, 1 Jan 2025.
+What an agency sets up for the downloads (Earthdata account, `~/.netrc`, firewall,
+`python -m verification.ops.check`) is written for them in
+[docs/live_downloads.md](docs/live_downloads.md).
 
 - **Handover (simulated).** The machine receives the code and the harmonised past only:
   truth 2016-2024 (IMERG, CHIRTS Tmax), the forecasts 2016-2025 (GraphCast, IFS, lead
-  1 day: the 2025 ones stand for "the new forecasts that have arrived", there is no live
-  forecast feed here) and the assets. `scripts/ops_cluster/handover.sh` copies them,
+  days 1-9; the 2025 ones stand for "the new forecasts that have arrived", there is no
+  live forecast feed here) and the assets. The first run (9 Dec) scored lead day 1 only
+  and is kept in `data_sim_lead1`; the run since scores every lead day, each model's
+  nine split over three compute jobs (`OPS_LEAD_GROUPS`). `scripts/ops_cluster/handover.sh` copies them,
   writes `HANDOVER.txt` (sha256 of each file) and checks that no 2025 truth came along.
 - **Code.** Written on the Mac, on branch `feat/ops-cluster` (from `feat/ops-simulation`),
   pushed; the cluster only clones and pulls it. Nothing is edited on the cluster.
