@@ -357,3 +357,18 @@ def test_a_host_that_refuses_connections_fails_fast(monkeypatch):
     with pytest.raises(fetch.Unreachable):
         fetch._get(Dead(), "https://example.invalid/x")
     assert len(calls) == 2 and calls[0][0] <= 15
+
+
+def test_lead_days_split_into_parallel_groups(monkeypatch):
+    sim = _script()
+    days = list(range(1, 10))
+    monkeypatch.delenv("OPS_LEAD_GROUPS", raising=False)
+    assert sim.lead_groups(days) == [[str(d) for d in days]]          # default: one job
+    monkeypatch.setenv("OPS_LEAD_GROUPS", "3")
+    g = sim.lead_groups(days)
+    assert g == [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"]]
+    assert [sim._group_key("ifs", x, 3) for x in g] == ["ifs_d1-3", "ifs_d4-6", "ifs_d7-9"]
+    assert sim._group_key("ifs", g[0], 1) == "ifs"
+    monkeypatch.setenv("OPS_LEAD_GROUPS", "4")                       # 9 days: 3+3+3
+    assert sum(len(x) for x in sim.lead_groups(days)) == 9
+    assert sim.lead_groups([1]) == [["1"]]                            # never more than days

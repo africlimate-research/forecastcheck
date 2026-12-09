@@ -246,6 +246,23 @@ def run_models(cmds: dict, env, log) -> float:
     return time.time() - t0
 
 
+def lead_groups(leads) -> list[list[str]]:
+    """The lead days split into ``OPS_LEAD_GROUPS`` runs of consecutive days (default 1:
+    all together). With OPS_PARALLEL_MODELS each group is its own job, so 9 lead days
+    in 3 groups calibrate on 3 nodes per model instead of one after the other."""
+    k = max(1, min(int(os.environ.get("OPS_LEAD_GROUPS", "1") or 1), len(leads)))
+    days = [str(x) for x in leads]
+    size = -(-len(days) // k)
+    return [days[i:i + size] for i in range(0, len(days), size)]
+
+
+def _group_key(model: str, days: list[str], n_groups: int) -> str:
+    """The job's name in logs and on the banner: ``graphcast`` or ``graphcast_d1-3``."""
+    if n_groups == 1:
+        return model
+    return f"{model}_d{days[0]}" + (f"-{days[-1]}" if len(days) > 1 else "")
+
+
 def score(box, ev, win, models, leads, env, log, n_jobs) -> dict:
     """Calibrate and score one truth on one window; delete idr/. Returns timings, models."""
     py = sys.executable
@@ -253,26 +270,29 @@ def score(box, ev, win, models, leads, env, log, n_jobs) -> dict:
     calibrated = [m for m in models
                   if cal.calibrated(box.forecast_years(ev.variable, m), win.train)]
     raw_only = [m for m in models if m not in calibrated]
+    groups = lead_groups(leads)
     t = {"cal_s": 0.0, "score_s": 0.0}
-    t["score_s"] += run([py, "-m", "verification.run", "--model", *models,
-                         "--variable", ev.variable, "--metric", *RAW_METRICS,
-                         "--lead-day", *lead_days, "--year", str(win.test),
-                         "--product", ev.truth], env, log)
+    t["score_s"] += run_models(
+        {_group_key("raw", g, len(groups)):
+         [py, "-m", "verification.run", "--model", *models, "--variable", ev.variable,
+          "--metric", *RAW_METRICS, "--lead-day", *g, "--year", str(win.test),
+          "--product", ev.truth] for g in groups}, env, log)
     cmds = {}
     for m in calibrated:
-        cmd = [py, "-m", "calibration.run", "--variable", ev.variable, "--model", m,
-               "--leads", ",".join(lead_days), "--train-years", ",".join(map(str, win.train)),
-               "--test-year", str(win.test), "--product", ev.truth]
-        if n_jobs:
-            cmd += ["--n-jobs", str(n_jobs)]
-        cmds[m] = cmd
+        for g in groups:
+            cmd = [py, "-m", "calibration.run", "--variable", ev.variable, "--model", m,
+                   "--leads", ",".join(g), "--train-years", ",".join(map(str, win.train)),
+                   "--test-year", str(win.test), "--product", ev.truth]
+            if n_jobs:
+                cmd += ["--n-jobs", str(n_jobs)]
+            cmds[_group_key(m, g, len(groups))] = cmd
     t["cal_s"] += run_models(cmds, env, log)
     if calibrated:
-        t["score_s"] += run([py, "-m", "verification.run",
-                             "--model", *[f"{m}-idr" for m in calibrated],
-                             "--variable", ev.variable, "--metric", *IDR_METRICS,
-                             "--lead-day", *lead_days, "--year", str(win.test),
-                             "--product", ev.truth], env, log)
+        t["score_s"] += run_models(
+            {_group_key("idr", g, len(groups)):
+             [py, "-m", "verification.run", "--model", *[f"{m}-idr" for m in calibrated],
+              "--variable", ev.variable, "--metric", *IDR_METRICS, "--lead-day", *g,
+              "--year", str(win.test), "--product", ev.truth] for g in groups}, env, log)
     t["idr_gb"] = sum(p.stat().st_size for p in box.idr_dir(ev.truth).rglob("*.nc")) / 1e9
     shutil.rmtree(box.idr_dir(ev.truth), ignore_errors=True)       # --no-keep-idr
     return {**t, "calibrated": calibrated, "raw": raw_only}
@@ -466,15 +486,18 @@ def run_event(ev: Event, c: Ctx) -> bool:
         say(f"fitting the new {WHAT.get(ev.truth, ev.truth)} calibration on "
             f"{new_win.train[0]}–{new_win.train[-1]} (yearly retrain)")
         cmds = {}
+        groups = lead_groups(c.leads)
         for m in c.models:
-            if cal.calibrated(box.forecast_years(ev.variable, m), new_win.train):
+            if not cal.calibrated(box.forecast_years(ev.variable, m), new_win.train):
+                continue
+            for g in groups:
                 cmd = [sys.executable, "-m", "calibration.run", "--variable", ev.variable,
-                       "--model", m, "--leads", ",".join(map(str, c.leads)),
+                       "--model", m, "--leads", ",".join(g),
                        "--train-years", ",".join(map(str, new_win.train)),
                        "--test-year", str(win.test), "--product", ev.truth]
                 if c.n_jobs:
                     cmd += ["--n-jobs", str(c.n_jobs)]
-                cmds[m] = cmd
+                cmds[_group_key(m, g, len(groups))] = cmd
         fit_s += run_models(cmds, c.env, log)
         shutil.rmtree(box.idr_dir(ev.truth), ignore_errors=True)
         st.train_end = new_win.train[-1]

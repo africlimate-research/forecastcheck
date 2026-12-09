@@ -22,17 +22,22 @@ START=${START:-2025-01-01}
 END=${END:-2026-01-20}
 CPUS=${CPUS:-6}
 export OPS_RUN_PREFIX=${OPS_RUN_PREFIX:-"srun -p batch -N 1 -n 1 -c $CPUS -t 3:00:00 --job-name=fc-ops-score"}
-# GraphCast and IFS calibrate at the same time, each on its own compute node.
+# Lead days 1-9 (every lead GraphCast and IFS have). Each model's lead days are split
+# into OPS_LEAD_GROUPS runs, and every (model, run) calibrates at the same time on its own
+# compute node: 2 models x 3 groups = 6 jobs, which stays inside the per-user job limit.
+LEADS=${LEADS:-1,2,3,4,5,6,7,8,9}
 export OPS_PARALLEL_MODELS=${OPS_PARALLEL_MODELS:-1}
+export OPS_LEAD_GROUPS=${OPS_LEAD_GROUPS:-3}
 ROOT=$REPO/data_sim
 cd "$REPO"
 mkdir -p "$ROOT"
 echo "$(date -u +%FT%TZ) runner on $(hostname), repo $(git rev-parse --short HEAD); " \
-     "$STEP_DAYS days every $STEP_SECONDS s, $START -> $END; stages: $OPS_RUN_PREFIX"
+     "$STEP_DAYS days every $STEP_SECONDS s, $START -> $END; lead days $LEADS" \
+     "in $OPS_LEAD_GROUPS groups; stages: $OPS_RUN_PREFIX"
 while true; do
   "$PY" scripts/simulate_operational.py --truth-source online --step \
         --step-days "$STEP_DAYS" --start "$START" --end "$END" \
-        --root "$ROOT" --source "$REPO/data" --n-jobs "$CPUS" \
+        --root "$ROOT" --source "$REPO/data" --n-jobs "$CPUS" --leads "$LEADS" \
     || echo "$(date -u +%FT%TZ) step failed (see above); retried at the next boundary"
   if "$PY" -c "import json,sys; sys.exit(0 if json.load(open('$ROOT/tanzania/ops/clock.json')).get('finished') else 1)" 2>/dev/null; then
     echo "$(date -u +%FT%TZ) clock reached $END: done"

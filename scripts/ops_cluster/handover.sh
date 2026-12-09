@@ -13,7 +13,8 @@
 # Copied into  wits-cluster:~/forecastcheck-ops/data/tanzania/ :
 #   truth/imerg/gridded/precipitation/2016-2024.nc
 #   truth/chirts/gridded/temperature_max/2016-2024.nc
-#   forecast/gridded/{precipitation,temperature_max}/2016-2025/{graphcast,ifs}/24h.nc
+#   forecast/gridded/{precipitation,temperature_max}/2016-2025/{graphcast,ifs}/{LEADS}h.nc
+#     (LEADS: lead hours, default every lead day 1-9; LEADS=24 copies day 1 only)
 #   assets/
 # then HANDOVER.txt (what came, sizes, sha256) and a check that no 2025 truth is there.
 set -euo pipefail
@@ -21,6 +22,7 @@ HOST=${HOST:-wits-cluster}
 DEST=${DEST:-forecastcheck-ops/data/tanzania}
 LAST_ARCHIVE=${LAST_ARCHIVE:-2024}
 EXPERIMENT=$((LAST_ARCHIVE + 1))
+LEADS=${LEADS:-"24 48 72 96 120 144 168 192 216"}
 APPLY=0; [ "${1:-}" = "--apply" ] && APPLY=1
 cd "$(dirname "$0")/../../data/tanzania"
 
@@ -31,7 +33,9 @@ done
 for v in precipitation temperature_max; do
   for y in $(seq 2016 "$EXPERIMENT"); do
     for m in graphcast ifs; do
-      f="forecast/gridded/$v/$y/$m/24h.nc"; [ -f "$f" ] && files+=("$f")
+      for h in $LEADS; do
+        f="forecast/gridded/$v/$y/$m/${h}h.nc"; [ -f "$f" ] && files+=("$f")
+      done
     done
   done
 done
