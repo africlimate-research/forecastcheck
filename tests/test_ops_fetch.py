@@ -340,3 +340,20 @@ def test_the_12_month_chart_runs_oldest_to_newest_with_the_year():
     assert year_segments(labels) == [("2024", 0, 10), ("2025", 11, 11)]
     assert year_segments(["Jan", "Feb"]) == []       # a calendar year: no bands
     assert Span(2025, 3, False).month_labels() == ["Jan 25", "Feb 25", "Mar 25"]
+
+
+def test_a_host_that_refuses_connections_fails_fast(monkeypatch):
+    """A blocked host is tried twice with a short connect timeout, then Unreachable:
+    the step goes on and the next one catches up (it used to take 19 minutes)."""
+    import requests
+    calls = []
+
+    class Dead:
+        def get(self, url, timeout=None, **kw):
+            calls.append(timeout)
+            raise requests.ConnectTimeout("no route")
+
+    monkeypatch.setattr(fetch.time, "sleep", lambda s: None)
+    with pytest.raises(fetch.Unreachable):
+        fetch._get(Dead(), "https://example.invalid/x")
+    assert len(calls) == 2 and calls[0][0] <= 15

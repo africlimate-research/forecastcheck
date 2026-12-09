@@ -85,16 +85,25 @@ def session():
     return s
 
 
+#: (connect, read) seconds. A server that does not even accept the connection is given
+#: 15 s, not the 180 a slow download may need: a blocked host used to hold a step for
+#: 19 minutes (4 tries × 180 s), and the clock with it.
+TIMEOUT = (15, 180)
+
+
 def _get(http, url, **kw):
-    """GET with a few retries on 429/5xx and network errors. 404 → NotPublished."""
+    """GET with a few retries on 429/5xx; a network error is retried once. A server
+    that cannot be reached raises Unreachable, and the caller stops for this step.
+    404 → NotPublished."""
     import requests
+    timeout = kw.pop("timeout", TIMEOUT)
     for attempt in range(4):
         try:
-            r = http.get(url, timeout=kw.pop("timeout", 180), **kw)
+            r = http.get(url, timeout=timeout, **kw)
         except requests.RequestException as e:
-            if attempt == 3:
+            if attempt >= 1:
                 raise Unreachable(f"{url}: {e.__class__.__name__}") from e
-            time.sleep(5 * 2 ** attempt)
+            time.sleep(5)
             continue
         if r.status_code == 404:
             raise NotPublished(url)
@@ -193,8 +202,8 @@ class Fetcher:
                f"[{i0}:{i1}],lat[{i0}:{i1}],lon[{j0}:{j1}],time[0:0]")
         try:
             mmday = self._open_cut(sub, "precipitation", tpl)
-        except (NotPublished, PermissionError):
-            raise
+        except (NotPublished, PermissionError, Unreachable):
+            raise                              # the host is down: no second try this step
         except Exception:                      # OPeNDAP down or changed: whole file
             time.sleep(5)
             mmday = self._open_cut(f"{IMERG_HOST}/data/{folder}{name}", "precipitation",
