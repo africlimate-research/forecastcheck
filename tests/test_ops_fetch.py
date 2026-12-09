@@ -313,3 +313,18 @@ def test_the_runner_says_what_it_does_in_the_clock(tmp_path, monkeypatch):
     sim.say("downloading rain (IMERG): days 2025-01-01 to 2025-01-06")
     c = json.loads(path.read_text())
     assert c["now"].startswith("downloading rain") and c["moving_to"] == "2025-01-07"
+
+
+def test_rows_land_under_their_own_column_names(tmp_path):
+    """A row with new columns rewrites the file once; a short row leaves blanks."""
+    import csv
+    from verification.ops.state import append_row
+    f = tmp_path / "timeline.csv"
+    append_row(f, {"sim_date": "2025-01-01", "crps_ifs": 2.05})
+    append_row(f, {"sim_date": "2025-01-06", "fetched_days": 5, "crps_ifs": 2.75})
+    append_row(f, {"crps_ifs": 2.24, "sim_date": "2025-01-20"})
+    with f.open() as fh:
+        rows = list(csv.DictReader(fh))
+    assert list(rows[0]) == ["sim_date", "crps_ifs", "fetched_days"]
+    assert [r["crps_ifs"] for r in rows] == ["2.05", "2.75", "2.24"]
+    assert [r["fetched_days"] for r in rows] == ["", "5", ""]

@@ -386,6 +386,7 @@ def backfill(box, ev, win, models, leads, env, logs, n_jobs, state, timeline) ->
         "wall_min": round((time.time() - t0) / 60, 2),
         "idr_gb_peak": round(timings["idr_gb"], 2),
         "sandbox_gb": round(box.disk_gb(), 2),
+        "truth_source": "archive", "fetched_days": 0, "fetch_mb": 0.0, "fetch_min": 0.0,
         **headline(box, ev, models, leads[0], win.test),
     }
     append_row(timeline, row)

@@ -62,11 +62,29 @@ class State:
 
 
 def append_row(path: Path, row: dict) -> None:
-    """Append one row to a CSV, writing the header when the file is new."""
+    """Append one row to a CSV, its values placed by column name under the file's header.
+
+    A row may lack columns (left empty) or bring new ones: then the file is rewritten
+    once with the new columns added at the end, so every row keeps one layout. (Writing
+    each row in its own key order put the online rows' values under the wrong names.)"""
     path.parent.mkdir(parents=True, exist_ok=True)
-    new = not path.exists()
-    with path.open("a", newline="") as fh:
-        w = csv.DictWriter(fh, fieldnames=list(row))
-        if new:
+    header: list[str] = []
+    if path.exists():
+        with path.open(newline="") as fh:
+            header = next(csv.reader(fh), [])
+    if not header:
+        header = list(row)
+        with path.open("w", newline="") as fh:
+            csv.DictWriter(fh, fieldnames=header).writeheader()
+    elif set(row) - set(header):
+        with path.open(newline="") as fh:
+            rows = list(csv.DictReader(fh))
+        header = header + [k for k in row if k not in header]
+        tmp = path.with_suffix(path.suffix + ".tmp")
+        with tmp.open("w", newline="") as fh:
+            w = csv.DictWriter(fh, fieldnames=header, restval="")
             w.writeheader()
-        w.writerow(row)
+            w.writerows(rows)
+        os.replace(tmp, path)
+    with path.open("a", newline="") as fh:
+        csv.DictWriter(fh, fieldnames=header, restval="").writerow(row)
