@@ -54,6 +54,10 @@ def banner_text(ops_dir: Path | None = None) -> str | None:
     else:
         when = f"**{c.get('clock') or '-'}**"
     parts = [f"**Live replay** · simulated date {when}"]
+    if c.get("moving_to"):
+        now = running_text(ops, c.get("started_utc"))
+        if now:
+            parts.append(now)
     steps = ops / "steps.csv"
     if steps.exists():
         rows = list(csv.DictReader(steps.open()))
@@ -72,3 +76,43 @@ def banner_text(ops_dir: Path | None = None) -> str | None:
     if c.get("next_events"):
         parts.append("next: " + c["next_events"][0])
     return " · ".join(parts)
+
+
+def running_text(ops: Path, started_utc: str | None) -> str | None:
+    """What the running step is doing, read from its logs: ``ops/logs/<day>_<truth>_<kind>.log``
+    is written when an event starts, and ``<that>.<model>`` while each model calibrates
+    (its last progress bar gives the share of cells done). None when no event log was
+    touched since the step started (the step is only downloading)."""
+    import re
+    from datetime import datetime
+    logs = ops / "logs"
+    if not logs.is_dir():
+        return None
+    try:
+        since = datetime.fromisoformat(started_utc).timestamp() if started_utc else 0.0
+    except ValueError:
+        since = 0.0
+    fresh = [f for f in logs.glob("*.log*") if f.stat().st_mtime >= since]
+    if not fresh:
+        return None
+    newest = max(fresh, key=lambda f: f.stat().st_mtime)
+    stem = newest.name.split(".log")[0]                     # 2025-01-06_chirts_backfill
+    day, _, rest = stem.partition("_")
+    truth, _, kind = rest.partition("_")
+    text = f"now: **{truth.upper()} {kind}** (event of {day})"
+    done = []
+    for f in sorted(logs.glob(f"{stem}.log.*")):
+        if f.stat().st_mtime < since:
+            continue
+        try:
+            with f.open("rb") as fh:
+                fh.seek(max(0, f.stat().st_size - 600))
+                tail = fh.read().decode("utf-8", "replace")
+        except OSError:
+            continue
+        pct = re.findall(r"(\d+)%\|", tail)
+        done.append(f"{f.name.rsplit('.', 1)[1]} {pct[-1]} %" if pct else f.name.rsplit('.', 1)[1])
+    if done:
+        text += ", calibrating " + ", ".join(done)
+    return text
+
