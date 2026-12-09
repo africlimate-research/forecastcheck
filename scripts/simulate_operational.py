@@ -322,6 +322,10 @@ class Truths:
         if truth not in self._tpl:
             self._tpl[truth] = online.Template.from_file(
                 self.box.template(truth, year), TRUTHS[truth])
+        held = online.held_days(self.box.truth_dst(truth, year))
+        if last is not None and (not held or held[-1] < last):
+            first = held[-1] + timedelta(days=1) if held else date(year, 1, 1)
+            say(f"downloading {WHAT.get(truth, truth)}: days {first} to {last}")
         r = online.update_truth_year(truth, year, last, self.box.truth_dst(truth, year),
                                      self._tpl[truth], self.fetcher, self.log)
         self.got["days"] += r.new
@@ -357,6 +361,8 @@ def backfill(box, ev, win, models, leads, env, logs, n_jobs, state, timeline) ->
     if not box.truth_src(ev.truth, win.test).exists():
         raise SystemExit(f"{ev.truth}: no {win.test} truth to backfill with")
     t0 = time.time()
+    say(f"scoring {WHAT.get(ev.truth, ev.truth)}: all of {win.test} "
+        f"(go-live backfill, fit on {win.train[0]}–{win.train[-1]})")
     log = logs / f"{ev.day}_{ev.truth}_backfill.log"
     box.link_truth(ev.truth, win.train)
     box.link_full_truth(ev.truth, win.test)
@@ -442,6 +448,9 @@ def run_event(ev: Event, c: Ctx) -> bool:
     elif not new and ev.kind == "tick":
         action = "no new truth: nothing to do"
     else:
+        say(f"scoring {WHAT.get(ev.truth, ev.truth)}: {win.test} up to {last}"
+            if ev.kind == "tick" else
+            f"rescoring {WHAT.get(ev.truth, ev.truth)}: all of {win.test} (yearly retrain)")
         timings = score(box, ev, win, c.models, c.leads, c.env, log, c.n_jobs)
         action = "scored" if ev.kind == "tick" else "rescored with the full year"
 
@@ -453,6 +462,8 @@ def run_event(ev: Event, c: Ctx) -> bool:
         # Change M would save this fit; here it is timed, then discarded. There is no
         # year-after on this machine to test it on, so it is fitted against the last
         # year (its scores are not kept).
+        say(f"fitting the new {WHAT.get(ev.truth, ev.truth)} calibration on "
+            f"{new_win.train[0]}–{new_win.train[-1]} (yearly retrain)")
         cmds = {}
         for m in c.models:
             if cal.calibrated(box.forecast_years(ev.variable, m), new_win.train):
@@ -509,6 +520,25 @@ def write_clock(path: Path, clock: dict) -> None:
     os.replace(tmp, path)
 
 
+#: How the dashboard names each truth when it says what a step is doing.
+WHAT = {"imerg": "rain (IMERG)", "chirts": "temperature (CHIRTS Tmax)"}
+_NOW: Path | None = None            # clock.json of the running step, set by step()
+
+
+def say(text: str) -> None:
+    """Tell the dashboard what the running step is doing right now: downloading or
+    scoring, and what. Kept in clock.json under "now"; the step's last write clears it."""
+    print(f"    now: {text}", flush=True)
+    if _NOW is None:
+        return
+    try:
+        clock = read_clock(_NOW)
+    except ValueError:
+        return
+    clock["now"] = text
+    write_clock(_NOW, clock)
+
+
 def next_clock(prev: date | None, start: date, end: date, step_days: int) -> date:
     """The date the next step moves to: the first step lands on ``start`` + step - 1
     (so a week from 1 Jan ends on 7 Jan), and the clock never passes ``end``."""
@@ -540,6 +570,8 @@ def step(a, evs, c: Ctx, truths) -> int:
                              "moving_to": today.isoformat(), "started_utc":
                              datetime.now(timezone.utc).isoformat(timespec="seconds")})
     print(f"── step to {today} ({today:%a}) ──", flush=True)
+    global _NOW
+    _NOW = clock_path
     ran = [f"{e.truth} {e.kind} {e.day}" for e in evs if e.day <= today and run_event(e, c)]
     # Downloads between events: the truth grows every step, scored or not.
     for t in truths:

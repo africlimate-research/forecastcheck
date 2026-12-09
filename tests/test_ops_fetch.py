@@ -275,10 +275,41 @@ def test_the_banner_says_which_event_is_running_and_how_far(tmp_path):
     logs = tmp_path / "logs"; logs.mkdir()
     (logs / "2025-01-06_chirts_backfill.log").write_text("$ srun python -m verification.run "
                                                         "--lead-day 1 --year 2024 --product chirts\n")
-    assert ("now: **CHIRTS backfill of 2024** (due 2025-01-06 on the simulated calendar)"
+    assert ("now: **scoring temperature (CHIRTS Tmax): all of 2024 (go-live backfill)**"
             in live.banner_text(tmp_path))
     (logs / "2025-01-06_chirts_backfill.log.graphcast").write_text(
         "IDR grid cells:   9%|▉ | 6001/68112\rIDR grid cells:  10%|▉ | 6561/68112")
     (logs / "2025-01-06_chirts_backfill.log.ifs").write_text("IDR grid cells:  26%|██▌ | 17649/68112")
     text = live.banner_text(tmp_path)
     assert "calibrating graphcast 10 %, ifs 26 %" in text
+
+
+def test_the_banner_says_downloading_or_scoring_as_the_runner_reports(tmp_path):
+    import json
+    from ui.services import live
+    (tmp_path / "status.json").write_text(json.dumps({"last": "imerg tick: scored"}))
+    clock = {"clock": "2025-02-04", "moving_to": "2025-02-11",
+             "started_utc": "2020-01-01T00:00:00+00:00",
+             "now": "downloading temperature (CHIRTS Tmax): days 2025-01-01 to 2025-01-31"}
+    (tmp_path / "clock.json").write_text(json.dumps(clock))
+    text = live.banner_text(tmp_path)
+    assert "now: **downloading temperature (CHIRTS Tmax): days 2025-01-01 to 2025-01-31**" in text
+    assert "last done: rain (IMERG) tick: scored" in text
+    clock["now"] = "scoring rain (IMERG): 2025 up to 2025-02-09"
+    (tmp_path / "clock.json").write_text(json.dumps(clock))
+    logs = tmp_path / "logs"; logs.mkdir()
+    (logs / "2025-02-10_imerg_tick.log").write_text("$ verification.run\n")
+    (logs / "2025-02-10_imerg_tick.log.ifs").write_text("IDR grid cells:  40%|█ | 1/2")
+    assert ("now: **scoring rain (IMERG): 2025 up to 2025-02-09**, calibrating ifs 40 %"
+            in live.banner_text(tmp_path))
+
+
+def test_the_runner_says_what_it_does_in_the_clock(tmp_path, monkeypatch):
+    import json
+    sim = _script()
+    path = tmp_path / "clock.json"
+    sim.write_clock(path, {"clock": None, "moving_to": "2025-01-07"})
+    monkeypatch.setattr(sim, "_NOW", path)
+    sim.say("downloading rain (IMERG): days 2025-01-01 to 2025-01-06")
+    c = json.loads(path.read_text())
+    assert c["now"].startswith("downloading rain") and c["moving_to"] == "2025-01-07"
