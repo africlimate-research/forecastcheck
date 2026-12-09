@@ -394,3 +394,60 @@ def test_the_download_check_picks_days_already_published():
     d = check.default_days(date(2026, 12, 9))
     assert d["imerg"] == date(2026, 12, 6) and d["chirts"] == date(2026, 11, 1)
     assert check.default_days(date(2026, 12, 4))["chirts"] == date(2026, 10, 1)
+
+
+# ── the Harmonizer's drop, collected into the yearly files (2026 replay) ─────────────
+from verification.ops import collect as fc_collect
+
+
+def _dated(drop, model, d, h, value, var="precipitation", path="raw/imerg/precipitation",
+           mark=True):
+    ds = xr.Dataset(
+        {var: (("prediction_timedelta", "time", "lat", "lon"),
+               np.full((1, 1, LAT.size, LON.size), value, "float32"), {"units": "mm/hr"})},
+        coords={"prediction_timedelta": [np.timedelta64(h, "h")],
+                "time": [np.datetime64(d, "ns")], "lat": LAT, "lon": LON},
+        attrs={"model": model, "lead_hours": h, "init_time": str(d), "history": "harmonised"})
+    p = drop / "TMA-local-engine" / path / str(d.year) / model / f"{d:%Y%m%d}_{h}h.nc"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    ds.to_netcdf(p)
+    if mark:
+        (drop / ".published" / model).mkdir(parents=True, exist_ok=True)
+        (drop / ".published" / model / d.isoformat()).touch()
+
+
+def test_collect_takes_finished_runs_up_to_the_clock_once(tmp_path):
+    drop, dest = tmp_path / "drop", tmp_path / "data"
+    for i, d in enumerate([date(2026, 1, 3), date(2026, 1, 1), date(2026, 1, 2)]):
+        _dated(drop, "ifs", d, 24, float(i))
+    _dated(drop, "ifs", date(2026, 1, 9), 24, 9.0)                  # after the clock
+    _dated(drop, "ifs", date(2026, 1, 4), 24, 4.0, mark=False)      # still being written
+    r = fc_collect.collect(drop, dest, ["ifs"], [1], date(2026, 1, 7),
+                           variables=("precipitation",))
+    assert r.runs == {"ifs": 3} and r.held_to == {"ifs": "2026-01-03"}
+    f = dest / "forecast/gridded/precipitation/2026/ifs/24h.nc"
+    with xr.open_dataset(f) as ds:
+        assert [str(t)[:10] for t in ds.time.values] == ["2026-01-01", "2026-01-02",
+                                                         "2026-01-03"]
+        assert ds.precipitation.isel(time=0).mean().item() == 1.0    # sorted by date
+        assert ds.attrs["days_published"] == 3 and "init_time" not in ds.attrs
+    again = fc_collect.collect(drop, dest, ["ifs"], [1], date(2026, 1, 7),
+                               variables=("precipitation",))
+    assert again.total == 0 and again.files == 0
+    (drop / ".published/ifs/2026-01-04").touch()                      # now finished
+    r = fc_collect.collect(drop, dest, ["ifs"], [1], date(2026, 1, 14),
+                           variables=("precipitation",))
+    assert r.runs == {"ifs": 2}
+    with xr.open_dataset(f) as ds:
+        assert ds.sizes["time"] == 5
+
+
+def test_collect_maps_temperature_and_skips_missing_leads(tmp_path):
+    drop, dest = tmp_path / "drop", tmp_path / "data"
+    _dated(drop, "aifs_ens", date(2026, 1, 1), 48, 30.0, var="temperature_2m",
+           path="raw/gridded/temperature_2m_max")
+    r = fc_collect.collect(drop, dest, ["aifs_ens"], [1, 2], date(2026, 1, 1),
+                           variables=("temperature_max",))
+    assert r.files == 1
+    assert (dest / "forecast/gridded/temperature_max/2026/aifs_ens/48h.nc").exists()
+    assert not (dest / "forecast/gridded/temperature_max/2026/aifs_ens/24h.nc").exists()

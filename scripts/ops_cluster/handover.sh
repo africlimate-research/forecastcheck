@@ -13,8 +13,13 @@
 # Copied into  wits-cluster:~/forecastcheck-ops/data/tanzania/ :
 #   truth/imerg/gridded/precipitation/2016-2024.nc
 #   truth/chirts/gridded/temperature_max/2016-2024.nc
-#   forecast/gridded/{precipitation,temperature_max}/2016-2025/{graphcast,ifs}/{LEADS}h.nc
+#   forecast/gridded/{precipitation,temperature_max}/2016-2025/{MODELS}/{LEADS}h.nc
 #     (LEADS: lead hours, default every lead day 1-9; LEADS=24 copies day 1 only)
+#
+# The 2026 replay (forecasts harmonised online, not handed over): the archive to 2025,
+# the AIFS models, its own folder:
+#   LAST_ARCHIVE=2025 MODELS="ifs aifs_single aifs_ens" \
+#     DEST=forecastcheck-ops/data_2026/tanzania scripts/ops_cluster/handover.sh --apply
 #   assets/
 # then HANDOVER.txt (what came, sizes, sha256) and a check that no 2025 truth is there.
 set -euo pipefail
@@ -23,6 +28,7 @@ DEST=${DEST:-forecastcheck-ops/data/tanzania}
 LAST_ARCHIVE=${LAST_ARCHIVE:-2024}
 EXPERIMENT=$((LAST_ARCHIVE + 1))
 LEADS=${LEADS:-"24 48 72 96 120 144 168 192 216"}
+MODELS=${MODELS:-"graphcast ifs"}
 APPLY=0; [ "${1:-}" = "--apply" ] && APPLY=1
 cd "$(dirname "$0")/../../data/tanzania"
 
@@ -32,7 +38,7 @@ for y in $(seq 2016 "$LAST_ARCHIVE"); do
 done
 for v in precipitation temperature_max; do
   for y in $(seq 2016 "$EXPERIMENT"); do
-    for m in graphcast ifs; do
+    for m in $MODELS; do
       for h in $LEADS; do
         f="forecast/gridded/$v/$y/$m/${h}h.nc"; [ -f "$f" ] && files+=("$f")
       done

@@ -40,6 +40,12 @@ runs the events now due, downloads what is published by the new date, logs a row
 finds another one still running (``ops/step.lock``) exits at once.
 
   python scripts/simulate_operational.py --truth-source online --step --step-days 7
+
+Online forecasts (the 2026 replay): with ``--forecast-drop DIR`` the test year's
+forecasts are not handed over either. The Harmonizer runs on its own
+(scripts/ops_cluster/harmonize_loop.sh, the agency's daily job) and drops one file per
+run into DIR; each step first collects the runs it finished up to the simulated date
+(verification.ops.collect) into ``--source``'s yearly files, then scores.
 """
 from __future__ import annotations
 
@@ -62,6 +68,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 from verification.ops import calendar as cal          # noqa: E402
+from verification.ops.collect import collect          # noqa: E402
 from verification.ops import fetch as online          # noqa: E402
 from verification.ops.state import State, append_row  # noqa: E402
 from verification.ops.truth import last_valid_day, truncate  # noqa: E402
@@ -596,6 +603,15 @@ def step(a, evs, c: Ctx, truths) -> int:
     print(f"── step to {today} ({today:%a}) ──", flush=True)
     global _NOW
     _NOW = clock_path
+    fc = None
+    if a.forecast_drop:
+        # The Harmonizer runs on its own and drops one file per run; take the runs it
+        # finished up to the simulated date, before anything is scored.
+        say(f"collecting forecasts ({', '.join(c.models)}): runs up to {today}")
+        fc = collect(Path(a.forecast_drop), c.box.src, c.models, c.leads, today,
+                     engine=a.forecast_engine)
+        print(f"    forecasts: +{fc.total} runs collected ({fc.seconds} s); harmonised to "
+              + ", ".join(f"{m} {fc.held_to[m] or '-'}" for m in c.models), flush=True)
     ran = [f"{e.truth} {e.kind} {e.day}" for e in evs if e.day <= today and run_event(e, c)]
     # Downloads between events: the truth grows every step, scored or not.
     for t in truths:
@@ -612,6 +628,9 @@ def step(a, evs, c: Ctx, truths) -> int:
         "step_min": round((time.time() - t0) / 60, 2),
         "fetch_problems": " | ".join(dict.fromkeys(c.truths.notes)),
     }
+    if fc is not None:
+        row["fc_runs"] = fc.total
+        row.update({f"{m}_fc_to": fc.held_to[m] for m in c.models})
     append_row(c.box.ops / "steps.csv", row)
     write_clock(clock_path, {"clock": today.isoformat(), "start": a.start.isoformat(),
                              "end": a.end.isoformat(), "step_days": a.step_days,
@@ -643,6 +662,11 @@ def main(argv=None) -> int:
     ap.add_argument("--step", action="store_true",
                     help="move the clock on by --step-days, run what is due, exit")
     ap.add_argument("--step-days", type=int, default=7)
+    ap.add_argument("--forecast-drop", default=None,
+                    help="the Harmonizer's --local-out folder: each step collects its "
+                         "finished runs dated <= the simulated date into --source")
+    ap.add_argument("--forecast-engine", default="TMA-local-engine",
+                    help="the engine folder inside --forecast-drop")
     a = ap.parse_args(argv)
 
     models = [m for m in a.models.split(",") if m]
