@@ -273,8 +273,10 @@ def test_the_banner_says_which_event_is_running_and_how_far(tmp_path):
         {"clock": None, "moving_to": "2025-01-07", "started_utc": "2020-01-01T00:00:00+00:00"}))
     assert "now:" not in live.banner_text(tmp_path)          # downloading only: no event log
     logs = tmp_path / "logs"; logs.mkdir()
-    (logs / "2025-01-06_chirts_backfill.log").write_text("$ verification.run\n")
-    assert "now: **CHIRTS backfill** (event of 2025-01-06)" in live.banner_text(tmp_path)
+    (logs / "2025-01-06_chirts_backfill.log").write_text("$ srun python -m verification.run "
+                                                        "--lead-day 1 --year 2024 --product chirts\n")
+    assert ("now: **CHIRTS backfill of 2024** (due 2025-01-06 on the simulated calendar)"
+            in live.banner_text(tmp_path))
     (logs / "2025-01-06_chirts_backfill.log.graphcast").write_text(
         "IDR grid cells:   9%|▉ | 6001/68112\rIDR grid cells:  10%|▉ | 6561/68112")
     (logs / "2025-01-06_chirts_backfill.log.ifs").write_text("IDR grid cells:  26%|██▌ | 17649/68112")

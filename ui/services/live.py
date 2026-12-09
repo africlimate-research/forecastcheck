@@ -99,7 +99,13 @@ def running_text(ops: Path, started_utc: str | None) -> str | None:
     stem = newest.name.split(".log")[0]                     # 2025-01-06_chirts_backfill
     day, _, rest = stem.partition("_")
     truth, _, kind = rest.partition("_")
-    text = f"now: **{truth.upper()} {kind}** (event of {day})"
+    try:                                     # the year it scores: its first command's --year
+        with (logs / f"{stem}.log").open() as fh:
+            years = re.findall(r"--(?:test-)?year (\d{4})", fh.read(4000))
+    except OSError:
+        years = []
+    what = f"{truth.upper()} {kind}" + (f" of {years[0]}" if years else "")
+    text = f"now: **{what}** (due {day} on the simulated calendar)"
     done = []
     for f in sorted(logs.glob(f"{stem}.log.*")):
         if f.stat().st_mtime < since:
