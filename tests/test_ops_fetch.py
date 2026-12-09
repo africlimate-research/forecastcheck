@@ -235,3 +235,32 @@ def test_the_live_banner_reads_the_clock_and_the_last_step(tmp_path):
     text = live.banner_text(tmp_path)
     assert "2025-03-11" in text and "IMERG to 2025-03-10" in text
     assert "CHIRTS to 2025-01-31" in text and "next: 2025-03-17 imerg tick" in text
+
+
+def test_the_banner_says_where_a_running_step_is_going(tmp_path):
+    import json
+    from ui.services import live
+    (tmp_path / "clock.json").write_text(json.dumps({"clock": None, "moving_to": "2025-01-07"}))
+    assert "go-live → 2025-01-07" in live.banner_text(tmp_path)
+    (tmp_path / "clock.json").write_text(json.dumps({"clock": "2025-01-07", "moving_to": "2025-01-14"}))
+    assert "2025-01-07 → 2025-01-14" in live.banner_text(tmp_path)
+
+
+def test_model_stages_run_side_by_side_when_asked(tmp_path, monkeypatch):
+    """OPS_PARALLEL_MODELS=1: both stages start before either ends, each with its own log."""
+    import time
+    sim = _script()
+    monkeypatch.delenv("OPS_RUN_PREFIX", raising=False)
+    log = tmp_path / "step.log"
+    cmds = {m: [sys.executable, "-c", "import time; time.sleep(1)"] for m in ("graphcast", "ifs")}
+    monkeypatch.setenv("OPS_PARALLEL_MODELS", "1")
+    t0 = time.time(); sim.run_models(cmds, None, log)
+    assert time.time() - t0 < 1.8                                     # not 2 s in a row
+    assert (tmp_path / "step.log.graphcast").exists() and (tmp_path / "step.log.ifs").exists()
+    monkeypatch.setenv("OPS_PARALLEL_MODELS", "0")
+    t0 = time.time(); sim.run_models(cmds, None, log)
+    assert time.time() - t0 >= 2                                      # one after the other
+    bad = {"graphcast": cmds["graphcast"], "ifs": [sys.executable, "-c", "raise SystemExit(3)"]}
+    monkeypatch.setenv("OPS_PARALLEL_MODELS", "1")
+    with pytest.raises(SystemExit, match="ifs"):
+        sim.run_models(bad, None, log)

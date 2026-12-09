@@ -196,20 +196,53 @@ class Sandbox:
 
 
 # ── one stage ───────────────────────────────────────────────────────────────────────────
-def run(cmd, env, log) -> float:
-    """Run one pipeline stage. ``OPS_RUN_PREFIX`` (e.g. ``srun -p batch -c 6 -t 2:00:00``)
-    sends it to another machine: on wits-cluster the clock and the downloads stay on the
-    login node, which reaches the providers, and the scoring goes to a compute node."""
+def _prefixed(cmd) -> list:
+    """``OPS_RUN_PREFIX`` (e.g. ``srun -p batch -c 6 -t 2:00:00``) sends a stage to another
+    machine: on wits-cluster the clock and the downloads stay on the login node, which
+    reaches the providers, and the scoring goes to a compute node."""
     prefix = os.environ.get("OPS_RUN_PREFIX", "")
     if prefix:
         import shlex
-        cmd = shlex.split(prefix) + list(cmd)
+        return shlex.split(prefix) + list(cmd)
+    return list(cmd)
+
+
+def run(cmd, env, log) -> float:
+    """Run one pipeline stage; returns its wall time in seconds."""
+    cmd = _prefixed(cmd)
     t0 = time.time()
     with open(log, "a") as fh:
         fh.write(f"\n$ {' '.join(cmd)}\n"); fh.flush()
         rc = subprocess.call(cmd, env=env, stdout=fh, stderr=subprocess.STDOUT, cwd=REPO)
     if rc != 0:
         raise SystemExit(f"stage failed ({rc}): {' '.join(cmd)} — see {log}")
+    return time.time() - t0
+
+
+def run_models(cmds: dict, env, log) -> float:
+    """Run one stage per model. With ``OPS_PARALLEL_MODELS=1`` (the cluster: each goes to
+    its own compute node through ``OPS_RUN_PREFIX``) they run at the same time, each
+    logging to ``<log>.<model>``; otherwise one after the other into ``log``. Returns
+    the wall time in seconds."""
+    if os.environ.get("OPS_PARALLEL_MODELS") != "1" or len(cmds) < 2:
+        return sum(run(cmd, env, log) for cmd in cmds.values())
+    t0 = time.time()
+    procs = {}
+    for m, cmd in cmds.items():
+        cmd = _prefixed(cmd)
+        mlog = Path(f"{log}.{m}")
+        fh = open(mlog, "a")
+        fh.write(f"\n$ {' '.join(cmd)}\n"); fh.flush()
+        procs[m] = (subprocess.Popen(cmd, env=env, stdout=fh, stderr=subprocess.STDOUT,
+                                     cwd=REPO), fh, mlog, cmd)
+    failed = []
+    for m, (proc, fh, mlog, cmd) in procs.items():
+        rc = proc.wait()
+        fh.close()
+        if rc != 0:
+            failed.append(f"{m} ({rc}) — see {mlog}")
+    if failed:
+        raise SystemExit("stage failed: " + "; ".join(failed))
     return time.time() - t0
 
 
@@ -225,13 +258,15 @@ def score(box, ev, win, models, leads, env, log, n_jobs) -> dict:
                          "--variable", ev.variable, "--metric", *RAW_METRICS,
                          "--lead-day", *lead_days, "--year", str(win.test),
                          "--product", ev.truth], env, log)
+    cmds = {}
     for m in calibrated:
         cmd = [py, "-m", "calibration.run", "--variable", ev.variable, "--model", m,
                "--leads", ",".join(lead_days), "--train-years", ",".join(map(str, win.train)),
                "--test-year", str(win.test), "--product", ev.truth]
         if n_jobs:
             cmd += ["--n-jobs", str(n_jobs)]
-        t["cal_s"] += run(cmd, env, log)
+        cmds[m] = cmd
+    t["cal_s"] += run_models(cmds, env, log)
     if calibrated:
         t["score_s"] += run([py, "-m", "verification.run",
                              "--model", *[f"{m}-idr" for m in calibrated],
@@ -418,6 +453,7 @@ def run_event(ev: Event, c: Ctx) -> bool:
         # Change M would save this fit; here it is timed, then discarded. There is no
         # year-after on this machine to test it on, so it is fitted against the last
         # year (its scores are not kept).
+        cmds = {}
         for m in c.models:
             if cal.calibrated(box.forecast_years(ev.variable, m), new_win.train):
                 cmd = [sys.executable, "-m", "calibration.run", "--variable", ev.variable,
@@ -426,7 +462,8 @@ def run_event(ev: Event, c: Ctx) -> bool:
                        "--test-year", str(win.test), "--product", ev.truth]
                 if c.n_jobs:
                     cmd += ["--n-jobs", str(c.n_jobs)]
-                fit_s += run(cmd, c.env, log)
+                cmds[m] = cmd
+        fit_s += run_models(cmds, c.env, log)
         shutil.rmtree(box.idr_dir(ev.truth), ignore_errors=True)
         st.train_end = new_win.train[-1]
         action += f"; frozen under {frozen.relative_to(box.home)}; fit {new_win.label} " \

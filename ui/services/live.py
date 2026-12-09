@@ -49,7 +49,11 @@ def banner_text(ops_dir: Path | None = None) -> str | None:
         c = json.loads(clock.read_text())
     except (OSError, ValueError):
         return None
-    parts = [f"**Live replay** · simulated date **{c.get('clock') or '-'}**"]
+    if c.get("moving_to"):                  # a step is running: say where it is going
+        when = f"**{c.get('clock') or 'go-live'} → {c['moving_to']}** (step running)"
+    else:
+        when = f"**{c.get('clock') or '-'}**"
+    parts = [f"**Live replay** · simulated date {when}"]
     steps = ops / "steps.csv"
     if steps.exists():
         rows = list(csv.DictReader(steps.open()))

@@ -22,6 +22,8 @@ START=${START:-2025-01-01}
 END=${END:-2026-01-20}
 CPUS=${CPUS:-6}
 export OPS_RUN_PREFIX=${OPS_RUN_PREFIX:-"srun -p batch -N 1 -n 1 -c $CPUS -t 3:00:00 --job-name=fc-ops-score"}
+# GraphCast and IFS calibrate at the same time, each on its own compute node.
+export OPS_PARALLEL_MODELS=${OPS_PARALLEL_MODELS:-1}
 ROOT=$REPO/data_sim
 cd "$REPO"
 mkdir -p "$ROOT"
