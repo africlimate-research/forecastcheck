@@ -43,17 +43,45 @@ All of it comes from one place, TMA's folder in the africlimate verification buc
 
 ## Step by step (conda)
 
-Works on Linux and macOS. Run every command from the
-repository folder.
+Works on Linux and macOS (on Windows, inside WSL: see step 1). From step 2 on, run every
+command from the repository folder.
 
 ### 1. Install conda (once per machine)
 
-Install [Miniforge](https://github.com/conda-forge/miniforge), then open a new terminal
-and check it:
+Already have conda (Miniforge, Miniconda or Anaconda)? `conda --version` prints a
+version: go to step 2. Otherwise install [Miniforge](https://github.com/conda-forge/miniforge),
+the same way on macOS (Apple silicon or Intel) and Linux (x86-64 or arm64). In a terminal:
 
 ```bash
-conda --version
+cd ~
+curl -L -O "https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-$(uname)-$(uname -m).sh"
+bash "Miniforge3-$(uname)-$(uname -m).sh"
 ```
+
+The installer asks three things:
+
+1. **The licence**: press `Enter` to page through it (or `q` to skip to the end), then
+   type `yes`.
+2. **Where to install**: press `Enter` to keep `~/miniforge3`.
+3. **"Do you wish to update your shell profile to automatically initialize conda?"**:
+   type `yes`. Without it the `conda` command is not found.
+
+**Close the terminal and open a new one** (the change only reaches new terminals), then
+check it:
+
+```bash
+conda --version        # prints e.g. "conda 25.x.x"
+```
+
+The prompt now starts with `(base)`. If it says `conda: command not found`, the third
+answer was missed: run `~/miniforge3/bin/conda init "$(basename "$SHELL")"`, then close
+and reopen the terminal again. On a Mac without `curl` working, `brew install miniforge`
+does the same. The installer file can be deleted afterwards:
+`rm ~/Miniforge3-*.sh`.
+
+Windows is not supported directly: install WSL with Ubuntu
+(`wsl --install` in PowerShell as administrator, then restart), open the Ubuntu terminal,
+and follow this page there as on Linux.
 
 ### 2. Get the code
 
