@@ -65,6 +65,10 @@ if [ -n "${GOOGLE_APPLICATION_CREDENTIALS:-}" ]; then
   export CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE="${CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE:-$GOOGLE_APPLICATION_CREDENTIALS}"
 fi
 export CLOUDSDK_STORAGE_SLICED_OBJECT_DOWNLOAD_THRESHOLD="${CLOUDSDK_STORAGE_SLICED_OBJECT_DOWNLOAD_THRESHOLD:-0}"
+# Upload every file whole. A file gcloud uploads in parallel pieces becomes a
+# "composite object", which has no MD5: fetch_country.sh downloads whole files checked
+# by MD5, and a machine without the google-crc32c library would then skip the file.
+export CLOUDSDK_STORAGE_PARALLEL_COMPOSITE_UPLOAD_ENABLED=False
 
 # Access first: an empty listing below must mean "nothing published yet", never "could
 # not read the bucket" (that would recompute everything, then fail at the upload).
@@ -127,10 +131,13 @@ for d in ${LEADS//,/ }; do
           continue
         fi
         size=$(wc -c < "$local_file" | tr -d ' ')
+        md5=$(openssl md5 -binary "$local_file" | base64)
         gcloud storage cp --quiet "$local_file" "$DEST/$rel"
-        got=$(gcloud storage ls -l "$DEST/$rel" | awk '$NF ~ /\.nc$/ {print $1}')
-        if [ "$got" != "$size" ]; then
-          echo "!! $DEST/$rel holds ${got:-nothing}, not $size bytes: local copy kept, stopping" >&2
+        got=$(gcloud storage objects describe "$DEST/$rel" --format='value(size,md5_hash)' \
+              | tr '\t' ' ')
+        if [ "$got" != "$size $md5" ]; then
+          echo "!! $DEST/$rel holds '${got:-nothing}', not '$size $md5' (bytes, MD5):" >&2
+          echo "   local copy kept, stopping" >&2
           exit 1
         fi
         mins=$(( ($(date +%s) - start) / 60 ))
