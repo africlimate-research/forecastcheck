@@ -166,9 +166,36 @@ def _snap_grid(da: xr.DataArray, ref: xr.DataArray) -> xr.DataArray:
     return da
 
 
+def _existing_matches(path, train_years, exceedance) -> bool:
+    """Whether the IDR file at ``path`` is a finished run of the same calibration.
+
+    Same exceedance thresholds, and trained on years inside ``train_years`` (a model
+    trains on the ones it has, so the stamp holds a subset). A file that cannot be
+    opened, or carries no calibration stamp, does not match and is recomputed.
+    """
+    if not path.exists():
+        return False
+    try:
+        with xr.open_dataset(path) as ds:
+            facts = _provenance.read(ds)
+    except Exception:  # noqa: BLE001 — unreadable means "recompute", not "crash"
+        return False
+    if facts.get("stage") != "calibration":
+        return False
+    used = {int(y) for y in str(facts.get("train_years", "")).split(",") if y.strip().isdigit()}
+    if not used or not used <= set(train_years):
+        return False
+    have = str(facts.get("thresholds", "none"))
+    want = _provenance._scalar(list(exceedance) or None)
+    return have == str(want)
+
+
 def calibrate_lead(variable, model, lead_day, train_years, test_year, use_parallel,
-                   n_jobs, thresholds=None):
+                   n_jobs, thresholds=None, skip_existing=False):
     """Calibrate one lead of `variable`; write the per-lead output file. Returns (path, result).
+
+    With ``skip_existing``, a matching file already on disk (one fetched ready-made, or
+    left by an earlier run) is kept and ``(path, None)`` is returned without computing.
 
     ``thresholds`` overrides the variable's exceedance list (mm/day). It matters
     for more than taste: ``p_exceed`` is (threshold, time, lat, lon) float64, so
@@ -188,6 +215,13 @@ def calibrate_lead(variable, model, lead_day, train_years, test_year, use_parall
     # not invent exceedance probabilities the variable does not define.
     exceedance = list(thresholds) if (thresholds and default) else default
     thr_internal = _exceedance_internal(variable, exceedance)
+
+    store = _store()
+    out = store.lead_file(
+        store.calibrated_dir(target="gridded", variable=variable, year=test_year,
+                             model=model), lead_hours)
+    if skip_existing and _existing_matches(out, train_years, exceedance):
+        return out, None
 
     # The test-year forecast defines the reference grid; every forecast/obs array
     # is snapped onto it so float-repr noise can't shrink the date/grid join.
@@ -226,10 +260,6 @@ def calibrate_lead(variable, model, lead_day, train_years, test_year, use_parall
         result = result.assign_coords(threshold=exceedance)
         result["threshold"].attrs["units"] = spec["exceedance_units"]
 
-    store = _store()
-    out = store.lead_file(
-        store.calibrated_dir(target="gridded", variable=variable, year=test_year,
-                             model=model), lead_hours)
     _provenance.stamp(
         result, stage="calibration", target="gridded", variable=variable,
         model=model, lead_hours=lead_hours, test_year=test_year,
@@ -243,7 +273,11 @@ def calibrate_lead(variable, model, lead_day, train_years, test_year, use_parall
         layout=type(store.layout).__name__, domain=store.domain,
     )
     out.parent.mkdir(parents=True, exist_ok=True)
-    result.to_netcdf(out)
+    # Written beside, then renamed: an interrupted run leaves only a .part file, never
+    # a half-written {lead}h.nc that --skip-existing (or the dashboard) would take as done.
+    part = out.with_name(out.name + ".part")
+    result.to_netcdf(part)
+    part.replace(out)
     return out, result
 
 
@@ -276,6 +310,11 @@ def main(argv=None) -> int:
                         "(default: the deployment's truth_product). Selects the truth/ tree read AND "
                         "the idr/ tree written, so a second product's calibration is a "
                         "separate model rather than an overwrite of the first.")
+    p.add_argument("--skip-existing", action="store_true",
+                   help="keep an IDR file already on disk (fetched ready-made with "
+                        "fetch_country.sh --with-idr, or from an earlier run) when it was "
+                        "made with the same thresholds and training years; compute only "
+                        "the leads that are missing")
     args = p.parse_args(argv)
     # Applied to the environment, not threaded: the store is built per call and reads
     # the config at call time, so this reaches the truth reader and the IDR writer at
@@ -305,9 +344,13 @@ def main(argv=None) -> int:
         try:
             out, res = calibrate_lead(args.variable, args.model, day, train_years,
                                       args.test_year, use_parallel, args.n_jobs,
-                                      thresholds=args.threshold)
+                                      thresholds=args.threshold,
+                                      skip_existing=args.skip_existing)
         except FileNotFoundError as e:
             print(f"  lead {day}d ({day*24}h): SKIP — missing file: {e}")
+            continue
+        if res is None:
+            print(f"  lead {day}d ({day*24}h): already calibrated, kept {out}")
             continue
         ncal = int(np.isfinite(res["crps"].mean("time")).sum())
         print(f"  lead {day}d ({day*24}h) -> {out}  (calibrated cells: {ncal})")

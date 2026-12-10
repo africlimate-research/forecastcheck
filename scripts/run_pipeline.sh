@@ -16,6 +16,12 @@
 #   ./scripts/run_pipeline.sh --year 2025 --leads 1,3,5,7
 #   ./scripts/run_pipeline.sh --variable temperature_max
 #   ./scripts/run_pipeline.sh --full                  everything
+#   ./scripts/run_pipeline.sh --recalibrate           recompute IDR files already on disk
+#
+# Calibration is the slow stage. An IDR file already on disk (fetched ready-made with
+# fetch_country.sh --with-idr, or left by an earlier run) is kept when it was made with
+# the same thresholds and training years, and only the missing leads are computed.
+# --recalibrate computes every lead again.
 #
 # Training is ONE rule for every model: the years 2016-2021. Each model trains
 # on the ones it has data for (IFS starts in 2018, so it trains on 2018-2021); a test year
@@ -27,8 +33,8 @@ cd "$(dirname "$0")/.."
 TRAIN_YEARS=2016,2017,2018,2019,2020,2021
 LAST_TRAIN_YEAR=2021
 
-usage="usage: run_pipeline.sh [--year Y[,Y]] [--leads D[,D]] [--variable V] [--product P] [--full]"
-YEARS=""; LEADS=""; VARIABLE=""; PRODUCT=""; FULL=0
+usage="usage: run_pipeline.sh [--year Y[,Y]] [--leads D[,D]] [--variable V] [--product P] [--full] [--recalibrate]"
+YEARS=""; LEADS=""; VARIABLE=""; PRODUCT=""; FULL=0; RECALIBRATE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --year)     YEARS="${2:?--year needs a year, e.g. 2024}"; shift ;;
@@ -36,6 +42,7 @@ while [ $# -gt 0 ]; do
     --variable) VARIABLE="${2:?--variable needs a name, e.g. temperature_max}"; shift ;;
     --product)  PRODUCT="${2:?--product needs a truth, e.g. era5}"; shift ;;
     --full)     FULL=1 ;;
+    --recalibrate) RECALIBRATE=1 ;;
     -h|--help)  echo "$usage"; exit 0 ;;
     *)          echo "$usage" >&2; exit 2 ;;
   esac
@@ -162,6 +169,13 @@ fi
 
 echo "country: $country | test years: ${years[*]} | lead days: $lead_days | variables: $VARIABLES"
 echo "training: 2016-$LAST_TRAIN_YEAR, each model on the years it has (IFS: from 2018)"
+skip_flag=(--skip-existing)
+if [ "$RECALIBRATE" = 1 ]; then
+  skip_flag=()
+  echo "calibration: every lead recomputed (--recalibrate)"
+elif compgen -G "$data/idr/*/gridded/*/*/*/*h.nc" >/dev/null; then
+  echo "calibration: IDR files already on disk are kept; only missing leads are computed"
+fi
 
 ran=0
 for shape in gridded station; do
@@ -195,7 +209,8 @@ for shape in gridded station; do
         for y in "${years[@]}"; do
           if [ "$shape" = gridded ]; then
             python -m calibration.run --variable "$variable" --model "$model" \
-                --leads "$LEADS" --train-years "$TRAIN_YEARS" --test-year "$y" --product "$product"
+                --leads "$LEADS" --train-years "$TRAIN_YEARS" --test-year "$y" --product "$product" \
+                ${skip_flag[@]+"${skip_flag[@]}"}
           else
             python -m calibration.run_station --model "$model" \
                 --leads "$LEADS" --train-years "$TRAIN_YEARS" --test-year "$y" --product "$product"

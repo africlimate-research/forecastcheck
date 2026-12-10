@@ -92,3 +92,49 @@ if __name__ == "__main__":
     test_temperature_spec_disables_precip_assumptions()
     test_snap_grid_fixes_float_coord_mismatch()
     print("ok")
+
+
+def _stamped_idr(path, train_years, thresholds):
+    from verification import provenance
+    ds = xr.Dataset({"crps": (("time",), np.zeros(2))})
+    provenance.stamp(ds, stage="calibration", train_years=train_years,
+                     thresholds=thresholds)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    ds.to_netcdf(path)
+
+
+def test_skip_existing_keeps_a_matching_idr_file(tmp_path, monkeypatch):
+    """A ready-made IDR file (fetch_country.sh --with-idr) is kept, not recomputed.
+
+    No forecast or truth exists under tmp_path, so any attempt to compute would raise
+    FileNotFoundError: returning (path, None) proves nothing was loaded.
+    """
+    from calibration import run
+    from verification.store import exceedance_thresholds
+    monkeypatch.setenv("VERIFICATION_DATA_ROOT", str(tmp_path))
+    monkeypatch.setenv("VERIFICATION_COUNTRY", "Tanzania")
+    monkeypatch.setenv("VERIFICATION_TRUTH_PRODUCT", "chirts")
+    thr = list(exceedance_thresholds("temperature_max", "Tanzania"))
+    store = run._store()
+    out = store.lead_file(store.calibrated_dir(target="gridded", variable="temperature_max",
+                                               year=2022, model="ifs"), 24)
+    _stamped_idr(out, [2018, 2019, 2020, 2021], thr)      # IFS: a subset of 2016-2021
+
+    train = [2016, 2017, 2018, 2019, 2020, 2021]
+    got, res = run.calibrate_lead("temperature_max", "ifs", 1, train, 2022,
+                                  use_parallel=False, n_jobs=1, skip_existing=True)
+    assert got == out and res is None
+
+    # Other thresholds, training outside the requested years, or no stamp: recompute.
+    assert not run._existing_matches(out, train, thr[:-1])
+    assert not run._existing_matches(out, [2020, 2021], thr)
+    xr.Dataset({"crps": (("time",), np.zeros(2))}).to_netcdf(out)
+    assert not run._existing_matches(out, train, thr)
+    out.write_bytes(b"half-written")
+    assert not run._existing_matches(out, train, thr)
+
+    # Without the flag the file is never trusted: computing needs the forecast.
+    import pytest
+    with pytest.raises(FileNotFoundError):
+        run.calibrate_lead("temperature_max", "ifs", 1, train, 2022,
+                           use_parallel=False, n_jobs=1)

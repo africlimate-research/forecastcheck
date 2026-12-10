@@ -28,6 +28,13 @@
 # --with-fgn adds FGN, and the two combine. run_pipeline.sh then runs every model it
 # finds. Other folders in the bucket are not fetched: ForecastCheck cannot read them.
 #
+# Ready-made calibration: --with-idr also fetches the IDR files computed in advance
+# (scripts/precompute_idr.sh), for the chosen models, so run_pipeline.sh skips the slow
+# calibration stage for them:
+#   {SOURCE}/precomputed/idr/{product}/gridded/{variable}/{year}/{model}/{lead}h.nc
+#     -> data/{country}/idr/{product}/gridded/{variable}/{year}/{model}/{lead}h.nc
+# They are big (about 100 GB in all): --idr-years and --idr-leads (lead days) take a part.
+#
 # Access. A private bucket is read with Google Cloud credentials, referenced by PATH only:
 #   export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json
 # The script then also points CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE at the same file so
@@ -45,23 +52,39 @@
 #         ./scripts/fetch_country.sh --apply --with-aifs
 #         ./scripts/fetch_country.sh --apply --with-aifs --with-fgn
 #         ./scripts/fetch_country.sh --from /media/$USER/USB/TMA-local-engine --apply
+#         ./scripts/fetch_country.sh --apply --with-aifs --with-idr --idr-years 2022 --idr-leads 1,3
 set -euo pipefail
 
-usage="usage: fetch_country.sh [--apply] [--with-aifs] [--with-fgn] [--from DIR]"
+usage="usage: fetch_country.sh [--apply] [--with-aifs] [--with-fgn] [--from DIR] [--with-idr [--idr-years Y[,Y]] [--idr-leads D[,D]]]"
 APPLY=0
 FROM=""
 MODELS="graphcast|ifs"
+WITH_IDR=0
+IDR_YEARS="[0-9]{4}"
+IDR_LEADS="[0-9]+"
 while [ $# -gt 0 ]; do
   case "$1" in
     --apply)     APPLY=1 ;;
     --with-aifs) MODELS="$MODELS|aifs_single|aifs_ens" ;;
     --with-fgn)  MODELS="$MODELS|fgn" ;;
     --from)      FROM="${2:?--from needs a folder}"; shift ;;
+    --with-idr)  WITH_IDR=1 ;;
+    --idr-years) v="${2:?--idr-years needs years, e.g. 2022,2024}"; shift
+                 [[ "$v" =~ ^[0-9]{4}(,[0-9]{4})*$ ]] || { echo "!! --idr-years: years like 2022,2024" >&2; exit 2; }
+                 IDR_YEARS="(${v//,/|})" ;;
+    --idr-leads) v="${2:?--idr-leads needs lead days, e.g. 1,3}"; shift
+                 [[ "$v" =~ ^[0-9]+(,[0-9]+)*$ ]] || { echo "!! --idr-leads: lead days like 1,3,5" >&2; exit 2; }
+                 h=""; for d in ${v//,/ }; do h="$h|$((10#$d * 24))"; done
+                 IDR_LEADS="(${h#|})" ;;
     -h|--help)   echo "$usage"; exit 0 ;;
     *)           echo "$usage" >&2; exit 2 ;;
   esac
   shift
 done
+if [ "$WITH_IDR" = 0 ] && { [ "$IDR_YEARS" != "[0-9]{4}" ] || [ "$IDR_LEADS" != "[0-9]+" ]; }; then
+  echo "!! --idr-years and --idr-leads choose part of the IDR files: add --with-idr" >&2
+  exit 2
+fi
 
 cd "$(dirname "$0")/.."
 
@@ -105,6 +128,14 @@ if [ -n "$FROM" ]; then
     rsync -a ${DRY:+--dry-run} --out-format='  %n' "${rules[@]}" --exclude='*' "$1/" "$2/"
   }
   sync_tree() { rsync -a ${DRY:+--dry-run} --out-format='  %n' --exclude='._*' "$1/" "$2/"; }
+  # Only the files whose path (relative to $1) matches the regex $3.
+  sync_matching() {
+    local list; list=$(cd "$1" && find . -type f -name '*.nc' ! -name '._*' | sed 's#^\./##' \
+                       | { grep -E "$3" || true; })
+    [ -n "$list" ] || return 0
+    rsync -a ${DRY:+--dry-run} --out-format='  %n' --files-from=<(printf '%s\n' "$list") "$1/" "$2/"
+  }
+  has_dir() { [ -d "$1" ]; }
   has_file() { [ -f "$1" ]; }
   copy_file() { if [ -n "$DRY" ]; then echo "  would copy $1"; else mkdir -p "$(dirname "$2")"; cp "$1" "$2"; fi; }
 else
@@ -138,6 +169,10 @@ else
     gcloud storage rsync -r ${DRY:+--dry-run} --exclude="^[0-9]{4}/(?!($MODELS)/)" "$1" "$2"
   }
   sync_tree() { gcloud storage rsync -r ${DRY:+--dry-run} "$1" "$2"; }
+  sync_matching() {
+    gcloud storage rsync -r ${DRY:+--dry-run} --exclude="^(?!$3)" "$1" "$2"
+  }
+  has_dir() { gcloud storage ls "$1/" >/dev/null 2>&1; }
   has_file() { gcloud storage ls "$1" >/dev/null 2>&1; }
   copy_file() { if [ -n "$DRY" ]; then echo "  would copy $1"; else mkdir -p "$(dirname "$2")"; gcloud storage cp "$1" "$2"; fi; }
 fi
@@ -237,6 +272,21 @@ for grid in $raw_shapes; do
 done
 
 [ "$synced" -gt 0 ] || { echo "!! nothing to fetch under $SOURCE/raw or $SOURCE/target" >&2; exit 1; }
+
+# Ready-made IDR calibration (--with-idr), laid out in the source exactly as
+# verification reads it, so it lands under data/{country}/idr/ unchanged.
+if [ "$WITH_IDR" = 1 ]; then
+  IDR_FILE="[^/]+/gridded/[^/]+/$IDR_YEARS/($MODELS)/${IDR_LEADS}h\.nc"
+  echo "── calibration (IDR, ready-made)"
+  if has_dir "$SOURCE/precomputed/idr"; then
+    [ -n "$DRY" ] || mkdir -p "$DEST/idr"
+    sync_matching "$SOURCE/precomputed/idr" "$DEST/idr" "$IDR_FILE\$"
+    check_arrived "$SOURCE/precomputed/idr" "$DEST/idr" "/$IDR_FILE\$"
+  else
+    echo "!! --with-idr: no precomputed/idr/ in $SHOWN_SOURCE" >&2
+    exit 1
+  fi
+fi
 
 # Elevation, for the altitude bands. Optional: without it everything still runs and the
 # dashboard simply offers no altitude selector.

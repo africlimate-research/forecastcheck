@@ -62,6 +62,10 @@ the elevation map for this machine's country, from the source its country file n
 ./scripts/fetch_country.sh --apply
 ```
 
+`--with-idr` adds the IDR calibration files computed in advance (big: `--idr-years` and
+`--idr-leads` take a part), so the pipeline below skips its slow calibration stage for
+them.
+
 Reading the bucket needs a Google Cloud key, referenced by its path
 (`export GOOGLE_APPLICATION_CREDENTIALS=/path/to/key.json`) — never copied into the
 repository. The country page gives the details.
@@ -78,10 +82,13 @@ python -m verification.run --model graphcast-idr --variable precipitation --prod
     --metric crps roc reliability cost_loss --lead-day 1 3 5 7 --year 2022   # calibrated
 ```
 
-`--product` names the truth when a variable has more than one (the run stops and lists
+`calibration.run --skip-existing` keeps an IDR file already on disk (fetched with
+`--with-idr`, or from an earlier run) when it was made with the same thresholds and
+training years. `--product` names the truth when a variable has more than one (the run stops and lists
 them if you leave it out). `./scripts/run_pipeline.sh` runs the stages for you: by default
 a quick slice (test year 2022, lead days 1 and 3), `--year 2024` or `2025` for another test
-year, `--full` for everything. Training is 2016–2021, each model on the years it has (IFS
+year, `--full` for everything; it keeps IDR files already on disk (`--recalibrate` recomputes
+them). Training is 2016–2021, each model on the years it has (IFS
 from 2018).
 
 **3. Dashboard:**
@@ -143,7 +150,7 @@ naming the key. Old result files are not deleted; they stop being selected.
 | `deployments/tanzania.toml` | the country's settings |
 | `config/verification.toml` | thresholds, altitude bands, seasons |
 | `docs/countries/tanzania.md` | the country page |
-| `scripts/` | `fetch_country.sh` (data) and `run_pipeline.sh` (whole pipeline), both for Tanzania |
+| `scripts/` | `fetch_country.sh` (data), `run_pipeline.sh` (whole pipeline) and, for maintainers, `precompute_idr.sh` (publishes the ready-made calibration), all for Tanzania |
 | `tools/compare_runs.py` | zero-tolerance diff of two output trees |
 | `tests/` | test suite |
 

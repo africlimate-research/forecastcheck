@@ -179,13 +179,48 @@ instead of the bucket. Everything else on this page stays the same.
 Fetching from a pen drive needs no `gcloud` login. The conda environment (step 3) still
 needs the internet once, to download its packages.
 
-**Preparing the pen drive** (for the person who has bucket access): a drive of 64 GB,
-formatted exFAT so both Mac and Linux read it. Then copy TMA's whole folder onto it — it
-resumes if interrupted:
+**Preparing the pen drive** (for the person who has bucket access): formatted exFAT so
+both Mac and Linux read it. The data alone takes a 64 GB drive. The ready-made calibration
+(step 7c) adds about 100 GB, so either use a 256 GB drive and copy TMA's whole folder, or
+copy the data and only the part of the calibration the class will use. Both resume if
+interrupted:
 
 ```bash
+# Everything (data + all ready-made calibration): a 256 GB drive
 gcloud storage rsync -r gs://africlimate-verification/TMA-local-engine \
     /Volumes/<NAME>/TMA-local-engine
+
+# Or: the data, then the calibration for 2022 only (a 64 GB drive)
+gcloud storage rsync -r --exclude='^precomputed/' \
+    gs://africlimate-verification/TMA-local-engine /Volumes/<NAME>/TMA-local-engine
+gcloud storage rsync -r --exclude='^(?![^/]+/gridded/[^/]+/2022/)' \
+    gs://africlimate-verification/TMA-local-engine/precomputed/idr \
+    /Volumes/<NAME>/TMA-local-engine/precomputed/idr
+```
+
+### 7c. Ready-made calibration (recommended for a class)
+
+IDR calibration is the slow stage of the pipeline: one lead day of one model's
+temperature takes from tens of minutes to hours on a laptop. The calibration files are
+therefore computed in advance and kept in the bucket, under `precomputed/idr/`, for lead
+days 1, 3, 5, 7 and 9, test years 2022, 2024 and 2025, rain and Tmax, and every model that
+can be calibrated (GraphCast, IFS, both AIFS; FGN never is). Add `--with-idr` to the fetch
+(from the bucket or with `--from` a pen drive), and step 8 uses them instead of computing
+them:
+
+```bash
+./scripts/fetch_country.sh --with-aifs --with-fgn --with-idr --idr-years 2022 --idr-leads 1,3
+./scripts/fetch_country.sh --with-aifs --with-fgn --with-idr --idr-years 2022 --idr-leads 1,3 --apply
+```
+
+They are big: up to ~2.5 GB for one model's Tmax at one lead day and test year, less for
+rain and for AIFS (a quarter of the forecasts), about 100 GB in all. `--idr-years` and
+`--idr-leads` (lead days) take only what the class will use; leave them out to take
+everything. Only the models chosen with `--with-aifs` (and GraphCast and IFS) are fetched.
+They land where step 8 looks for them, laid out exactly as it writes them:
+
+```
+data/tanzania/idr/{imerg,chirts}/gridded/{precipitation,temperature_max}/{year}/{model}/{lead}h.nc
 ```
 
 ### 8. Run the pipeline
@@ -208,6 +243,14 @@ already includes it. Temperature is the big grid (68,112 cells, 30,817 in Tanzan
 has 17,028 and 7,935), so `--full` takes a while: start it, then read the dashboard when
 it ends.
 
+**Calibration already on disk is kept.** An IDR file fetched in step 7c (or left by an
+earlier run) is used as it is when it was made with the same thresholds and training
+years; only the leads that are missing are computed, and the run says which it kept. With
+the ready-made files for the years and lead days you ask for, step 8 only scores, which
+takes minutes. `--recalibrate` computes every lead again, for instance after changing the
+thresholds in `config/verification.toml` (a file made with other thresholds is recomputed
+anyway).
+
 The commands each stage runs are in the README ("Running it") — use them to run one stage
 by hand.
 
@@ -218,6 +261,28 @@ streamlit run ui/app.py          # http://localhost:8501
 ```
 
 Stop it with `Ctrl+C`. Restart it after a pipeline run, so it finds the new files.
+
+### For maintainers: publishing the ready-made calibration
+
+`scripts/precompute_idr.sh` computes the files of step 7c and publishes them to
+`gs://africlimate-verification/TMA-local-engine/precomputed/idr/`. It needs the data of
+step 7 (all five models) and write access to the bucket. It works one file at a time:
+calibrate one model, variable, test year and lead day, upload it, check the bucket holds
+the same number of bytes, delete the local copy, go on. So a machine needs only a few GB
+free beside the data, and a file already in the bucket is skipped: an interrupted run
+resumes where it stopped.
+
+```bash
+./scripts/precompute_idr.sh --list                    # what is published, what remains
+./scripts/precompute_idr.sh                           # lead days 1,3,5,7,9; 2022, 2024, 2025
+./scripts/precompute_idr.sh --leads 1,3 --years 2022  # a part first
+```
+
+Training is step 8's (2016–2021, each model on the years it has), so the files are the ones
+step 8 would compute. Each upload is logged in `data/tanzania/precompute_idr.log` (file,
+bytes, minutes). Re-publish after changing the thresholds, the training years or the
+calibration code: delete the bucket's `precomputed/idr/` first, since files already there
+are skipped.
 
 ---
 
