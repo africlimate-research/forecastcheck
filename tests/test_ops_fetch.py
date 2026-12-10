@@ -474,3 +474,34 @@ def test_scorable_leads_wait_until_a_forecast_day_is_inside_the_truth(tmp_path):
                               date(2026, 1, 18)) == leads
     assert sim.scorable_leads(box, "precipitation", ["graphcast"], leads, 2026,
                               date(2026, 1, 4)) == leads          # nothing to judge by
+
+
+def test_live_reruns_today_where_a_replay_finishes(tmp_path):
+    """--live: a clock already on today runs today again (new forecast runs, new truth
+    days, events now due) and is never 'finished'; a replay at its end stops."""
+    import json
+    from argparse import Namespace
+    from types import SimpleNamespace as NS
+    sim = _script()
+    today = date(2026, 12, 10)
+    written = []
+
+    def ctx():
+        return NS(box=NS(ops=tmp_path), models=[], leads=[1],
+                  truths=NS(bring=lambda *a: None, got={"days": 0, "mb": 0.0}, notes=[]),
+                  state=NS(write_status=lambda d, note: written.append(d)))
+
+    sim.write_clock(tmp_path / "clock.json", {"clock": today.isoformat()})
+    replay = Namespace(live=False, start=date(2026, 1, 1), end=today, step_days=7,
+                       forecast_drop=None)
+    assert sim.step(replay, [], ctx(), []) == 0 and written == []      # finished: no step
+
+    live = Namespace(**{**vars(replay), "live": True})
+    assert sim.step(live, [], ctx(), []) == 0
+    clock = json.loads((tmp_path / "clock.json").read_text())
+    assert written == [today] and clock["clock"] == today.isoformat()
+    assert clock["live"] is True and clock["finished"] is False
+
+    # behind: a live clock catches up a week at a time, never past today
+    assert sim.next_clock(date(2026, 11, 30), live.start, today, 7) == date(2026, 12, 7)
+    assert sim.next_clock(date(2026, 12, 7), live.start, today, 7) == today

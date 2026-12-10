@@ -8,7 +8,8 @@
 # From your own machine:  ssh -t wits-cluster ~/forecastcheck-ops/scripts/ops_cluster/watch.sh
 set -uo pipefail
 REPO=${REPO:-$HOME/forecastcheck-ops}
-OPS=$REPO/data_sim/tanzania/ops
+SIM=${SIM:-data_sim}                 # SIM=data_sim_2026: the 2026 / live run
+OPS=$REPO/$SIM/tanzania/ops
 PY=${PY:-$HOME/miniforge3/envs/forecastcheck/bin/python}
 
 show() {
@@ -45,12 +46,13 @@ tail("fetch_log.csv", 4, [("fetched_utc", 25), ("truth", 6), ("day", 10),
                           ("cells_valid", 6), ("mean", 7)])
 EOF
   echo
-  squeue -u "$USER" -n fc-ops-live,fc-ops-score,fc-ops-dash \
+  squeue -u "$USER" -n fc-ops-live,fc-ops-score,fc-ops-dash,fc-ops-dash26 \
          -o "%.10i %.9P %.13j %.2t %.10M %R" 2>/dev/null
   pgrep -f runner_login.sh >/dev/null && echo "runner_login.sh: running on $(hostname)"
-  log=$(ls -t "$REPO"/data_sim/runner.log "$REPO"/fc-ops-live-*.log 2>/dev/null | head -1)
+  pgrep -f ops_cluster/live.sh >/dev/null && echo "live.sh: a live pass is running on $(hostname)"
+  log=$(ls -t "$REPO/$SIM"/live.log "$REPO/$SIM"/runner.log "$REPO"/fc-ops-live-*.log 2>/dev/null | head -1)
   if [ -n "$log" ]; then echo; echo "── $(basename "$log")"; tail -n 6 "$log"; fi
-  where=$REPO/data_sim/dashboard.where
+  where=$REPO/$SIM/dashboard.where
   [ -f "$where" ] && read -r node port < "$where" && \
     echo && echo "dashboard: ssh -N -L $port:$node:$port wits-cluster  →  http://localhost:$port"
 }

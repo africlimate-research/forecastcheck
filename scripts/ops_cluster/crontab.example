@@ -4,3 +4,8 @@
 # Install with `crontab -e` on the login node, only if the cluster allows user crontabs.
 # Note: here the scoring itself also runs on the login node; prefer runner.sbatch.
 */5 * * * * cd $HOME/forecastcheck-ops && flock -n data_sim/cron.lock $HOME/miniforge3/envs/forecastcheck/bin/python scripts/simulate_operational.py --truth-source online --step --step-days 7 --root data_sim --source data --n-jobs 4 >> data_sim/cron.log 2>&1
+
+# The real-time run (go-live, scripts/ops_cluster/live.sh): twice a day, after every model
+# is published upstream (~09:00 UTC) and a retry. A login shell, so srun/sbatch are found.
+# The login node's clock is UTC here: check with `date`; otherwise shift the hours.
+0 10,14 * * * bash -lc '$HOME/forecastcheck-ops/scripts/ops_cluster/live.sh >> $HOME/forecastcheck-ops/data_sim_2026/live.log 2>&1'

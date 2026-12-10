@@ -46,6 +46,16 @@ forecasts are not handed over either. The Harmonizer runs on its own
 (scripts/ops_cluster/harmonize_loop.sh, the agency's daily job) and drops one file per
 run into DIR; each step first collects the runs it finished up to the simulated date
 (verification.ops.collect) into ``--source``'s yearly files, then scores.
+
+Live (go-live, the real-time run): ``--live`` makes the clock follow the real date.
+``--end`` becomes today (UTC), so a clock that is behind catches up one ``--step-days``
+at a time, exactly as the replay did; once the clock is on today, each step re-runs
+today instead of finishing: it collects the runs harmonised since, downloads the truth
+days published since, and runs an event that has become due (the stamps make a done
+event a no-op). scripts/ops_cluster/live.sh calls it twice a day.
+
+  python scripts/simulate_operational.py --live --truth-source online --step \
+      --forecast-drop DIR --start 2026-01-01 ...
 """
 from __future__ import annotations
 
@@ -618,7 +628,7 @@ def step(a, evs, c: Ctx, truths) -> int:
     clock_path = c.box.ops / "clock.json"
     clock = read_clock(clock_path)
     prev = date.fromisoformat(clock["clock"]) if clock.get("clock") else None
-    if prev is not None and prev >= a.end:
+    if prev is not None and prev >= a.end and not a.live:
         print(f"clock at {prev}: the run is finished", flush=True)
         return 0
     t0 = time.time()
@@ -660,7 +670,8 @@ def step(a, evs, c: Ctx, truths) -> int:
     append_row(c.box.ops / "steps.csv", row)
     write_clock(clock_path, {"clock": today.isoformat(), "start": a.start.isoformat(),
                              "end": a.end.isoformat(), "step_days": a.step_days,
-                             "finished": today >= a.end,
+                             "finished": today >= a.end and not a.live,
+                             "live": bool(a.live),
                              "next_events": [f"{e.day} {e.truth} {e.kind}"
                                              for e in evs if e.day > today][:3],
                              "updated_utc": row["wall_utc"]})
@@ -693,7 +704,15 @@ def main(argv=None) -> int:
                          "finished runs dated <= the simulated date into --source")
     ap.add_argument("--forecast-engine", default="TMA-local-engine",
                     help="the engine folder inside --forecast-drop")
+    ap.add_argument("--live", action="store_true",
+                    help="real time: --end is today (UTC); a clock behind catches up by "
+                         "--step-days, a clock on today re-runs today (new forecasts, "
+                         "new truth, events now due) instead of finishing")
     a = ap.parse_args(argv)
+    if a.live:
+        a.end = datetime.now(timezone.utc).date()
+        if a.end < a.start:
+            ap.error(f"--live: today ({a.end}) is before --start ({a.start})")
 
     models = [m for m in a.models.split(",") if m]
     leads = [int(x) for x in a.leads.split(",") if x]

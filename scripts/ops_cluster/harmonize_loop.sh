@@ -44,6 +44,16 @@ for pass in $(seq 1 "$PASSES"); do
   todo=0
   for d in "${days[@]}"; do
     [[ -e "$DROP/.published/$MODEL/$d" ]] && continue
+    # One harmoniser per run: the live job (live.sh) and a catch-up loop may both reach
+    # the same day. mkdir is atomic; a lock older than 2 h is a crashed run's, retaken.
+    lockd="$DROP/.published/$MODEL.$d.lock"
+    if ! mkdir "$lockd" 2>/dev/null; then
+      if [[ -n $(find "$lockd" -maxdepth 0 -mmin +120 2>/dev/null) ]]; then
+        rmdir "$lockd" 2>/dev/null; mkdir "$lockd" 2>/dev/null || continue
+      else
+        continue
+      fi
+    fi
     todo=$((todo + 1))
     t0=$(date +%s)
     # Written to a folder on the node first, then copied into DROP: several nodes
@@ -62,6 +72,7 @@ for pass in $(seq 1 "$PASSES"); do
     else
       echo "$(date -u +%FT%TZ) $MODEL $d FAILED (exit $rc, see $DROP/.published/$MODEL.$d.log)"
     fi
+    rmdir "$lockd" 2>/dev/null
   done
   [[ $todo -eq 0 ]] && break
 done

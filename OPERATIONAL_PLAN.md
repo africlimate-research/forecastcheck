@@ -763,6 +763,36 @@ What an agency sets up for the downloads (Earthdata account, `~/.netrc`, firewal
   banner on every page gives the simulated date and the truth days downloaded. The dashboard drops its
   caches when the timeline gets a new row, so a page refresh shows the new weeks.
 
+## Go-live: the real-time run on the cluster (decided 10 Dec 2026)
+
+The 2026 replay ran the year with live data (forecasts harmonised from ECMWF open data,
+truth downloaded from NASA and UCSB) on a simulated clock. Going live changes only the
+clock: it follows the real date. Branch `feat/realtime-verification` (from
+`feat/ops-cluster`).
+
+- **Where:** wits-cluster, as the agency's machine. **Models:** IFS, AIFS single and AIFS
+  ens, the three an agency downloads with no access of ours (ECMWF open data). GraphCast
+  and FGN join once a real-time source with the agency's own access is chosen.
+- **Starts from the 2026 replay:** the live run carries on `data_sim_2026` (2025
+  backfilled and frozen, 2026 scored as its truth arrived, the stamps). Nothing is redone;
+  the replay is the go-live catch-up.
+- **The clock:** `simulate_operational.py --live` takes today (UTC) as its end. A clock that
+  is behind catches up a week per step, as in the replay; on today, a step re-runs today
+  (new runs collected, truth days published since downloaded, events now due run; a done
+  event is a no-op through its stamp) and is never "finished".
+- **The daily job:** `scripts/ops_cluster/live.sh`, by cron at **10:00 and 14:00 UTC**
+  (`crontab.example`). One pass: harmonise the last 7 days' runs not yet in the drop (every
+  model at once, one compute node per run; a per-run lock in `harmonize_loop.sh` stops two
+  jobs harmonising the same run), step the clock to today, and resubmit the dashboard job
+  if it has ended. A pass that finds another running exits; one that finds a step running
+  waits for it (up to 8 h). It stops before anything if less than `OPS_MIN_FREE_GB` (50) is
+  free.
+- **Compute:** each calibration/scoring stage is an `srun` job limited to **8 h** (the
+  replay's 3 h was nearly reached by a Tmax tick on 181 days, 2 h 50 min; Q3 and Q4 hold
+  273 and 365).
+- **Watching it:** `SIM=data_sim_2026 scripts/ops_cluster/watch.sh`, the log
+  `data_sim_2026/live.log`, and the dashboard (job `fc-ops-dash26`, port 8511).
+
 ## Code changes
 **ForecastCheck (`feat/operational`, branched from `feat/tanzania` or from `main` once
 PR #16 is merged)**
