@@ -790,6 +790,8 @@ clock: it follows the real date. Branch `feat/realtime-verification` (from
 - **Compute:** each calibration/scoring stage is an `srun` job limited to **8 h** (the
   replay's 3 h was nearly reached by a Tmax tick on 181 days, 2 h 50 min; Q3 and Q4 hold
   273 and 365).
+- **How it runs, step by step** (what runs at each pass and event, what it writes, who
+  reads it): [docs/realtime.md](docs/realtime.md).
 - **Watching it:** `SIM=data_sim_2026 scripts/ops_cluster/watch.sh`, the log
   `data_sim_2026/live.log`, and the dashboard (job `fc-ops-dash26`, port 8511).
 
