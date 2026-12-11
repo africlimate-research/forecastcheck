@@ -45,6 +45,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import time
 
 import numpy as np
 import xarray as xr
@@ -57,9 +58,26 @@ from verification.store import truth_field as _truth_field
 from verification.store import obs_in_daily_units as _obs_in_daily_units
 from verification.store import CountryStore as _CountryStore
 from verification.store import exceedance_internal as _exceedance_internal
+
 from verification.store import exceedance_thresholds as _exceedance_thresholds
 
 from .idr import idr_on_grid
+
+
+def _make_dir(path, tries=5):
+    """mkdir -p that survives a race on a network filesystem (NFS): when two jobs on
+    different nodes create the same folders at once, Python's mkdir can see the folder
+    missing, then already there. Retry briefly; the folder then exists either way."""
+    for i in range(tries):
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+            return
+        except (FileExistsError, FileNotFoundError):
+            if path.is_dir():
+                return
+            if i == tries - 1:
+                raise
+            time.sleep(0.5 * (i + 1))
 
 
 def _store():
@@ -272,7 +290,7 @@ def calibrate_lead(variable, model, lead_day, train_years, test_year, use_parall
         min_wet_days=spec["min_wet_days"],
         layout=type(store.layout).__name__, domain=store.domain,
     )
-    out.parent.mkdir(parents=True, exist_ok=True)
+    _make_dir(out.parent)
     # Written beside, then renamed: an interrupted run leaves only a .part file, never
     # a half-written {lead}h.nc that --skip-existing (or the dashboard) would take as done.
     part = out.with_name(out.name + ".part")
