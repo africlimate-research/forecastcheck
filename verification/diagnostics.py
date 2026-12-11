@@ -125,8 +125,8 @@ VARIABLES = tuple(_VARIABLE)
 # aifs_ens (26-member mean). They are listed separately because they are separate
 # forecasts — pooling their scores would average a deterministic run with an ensemble
 # mean. A bare "aifs" token cannot say which is which, so there isn't one.
-# FGN (Google's generative model) is scored like the others; its archive starts in 2022,
-# so it has no 2016-2021 training years and run_pipeline.sh scores it raw only.
+# FGN (Google's generative model) is scored like the others. Its 2016-2021 hindcasts are
+# partial (53-105 forecast days a year), so its calibration trains on far fewer days.
 MODELS = {"graphcast": "graphcast", "ifs": "ifs",
           "aifs_single": "aifs_single", "aifs_ens": "aifs_ens", "fgn": "fgn"}
 

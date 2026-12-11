@@ -28,13 +28,24 @@ The study is rain and Tmax.
 | `ifs` — IFS | 2018–2025, **no 2023** | 1–9; 2024: odd days only | every day |
 | `aifs_single` — AIFS, deterministic | 2016–2025 | 1–9 | 91 (~8 a month) |
 | `aifs_ens` — AIFS, ensemble mean | 2016–2023 | 1–9 | 91 (~8 a month) |
-| `fgn` — FGN | **2022–2025 only** | 1–9 | every day |
+| `fgn` — FGN | 2022–2025 daily; **2016–2021 partial** (below) | 1–9 | every day (2022–2025) |
 
 The two AIFS are separate forecasts and stay separate on every chart.
 Each test year has four or five models: **2022** GraphCast, IFS, both AIFS and FGN;
-**2024** and **2025** GraphCast, IFS, AIFS-SINGLE and FGN. FGN starts in 2022, after the
-training years (2016–2021), so it gets raw scores (MAE, bias, correlation) only, never
-calibrated ones.
+**2024** and **2025** GraphCast, IFS, AIFS-SINGLE and FGN.
+
+FGN's 2016–2021 hindcasts (added December 2026) are partial: blocks of about seven weeks,
+not whole years, and each variable misses some years.
+
+| FGN, 2016–2021 | 2016 | 2017 | 2018 | 2019 | 2020 | 2021 |
+|---|---|---|---|---|---|---|
+| rain: forecast days | 105 | 53 | 104 | — | 87 | — |
+| Tmax: forecast days | 105 | 53 | — | — | 87 | 66 |
+
+They are FGN's training years, so FGN is now calibrated like the other models, but on
+349 days of rain and 311 of Tmax against ~2,190 for a daily model, unevenly spread over
+the seasons: treat its calibrated scores (CRPS, ROC, reliability, cost-loss) as weaker
+than the others'. Its raw scores (MAE, bias, correlation) on 2022–2025 are unaffected.
 
 All of it comes from one place, TMA's folder in the africlimate verification bucket:
 `gs://africlimate-verification/TMA-local-engine`.
@@ -143,8 +154,8 @@ First a dry run (it lists what it would fetch, and downloads nothing), then for 
 ```
 
 `--with-aifs` adds the two AIFS models and `--with-fgn` adds FGN; without them you get
-GraphCast and IFS only. All five come to about **24 GB** (GraphCast 9.8, IFS 7.0, FGN
-2.9, AIFS-ENS 1.3, AIFS-SINGLE 1.2, observations 1.3, the elevation map 0.9 MB): check the
+GraphCast and IFS only. All five come to about **25 GB** (GraphCast 9.8, IFS 7.0, FGN
+3.5, AIFS-ENS 1.3, AIFS-SINGLE 1.2, observations 1.3, the elevation map 0.9 MB): check the
 disk has room first (`df -h .`). Rain is the small part (4.2 GB of forecasts, 0.1 GB of
 IMERG): the 0.1° grid has a quarter of the 0.05° grid's cells.
 Re-running is safe and resumes an interrupted download. It writes to `data/tanzania/`:
@@ -232,7 +243,9 @@ IDR calibration is the slow stage of the pipeline: one lead day of one model's
 temperature takes from tens of minutes to hours on a laptop. The calibration files are
 therefore computed in advance and kept in the bucket, under `precomputed/idr/`, for lead
 days 1, 3, 5, 7 and 9, test years 2022, 2024 and 2025, rain and Tmax, and every model that
-can be calibrated (GraphCast, IFS, both AIFS; FGN never is). Add `--with-idr` to the fetch
+can be calibrated (GraphCast, IFS, both AIFS). FGN is not among them: with `--with-fgn`
+step 8 calibrates it on the machine (see its partial training years above). Add
+`--with-idr` to the fetch
 (from the bucket or with `--from` a pen drive), and step 8 uses them instead of computing
 them:
 
@@ -265,9 +278,10 @@ truth on disk is used: IMERG for rainfall, CHIRTS for Tmax. `--year 2025`
 tests one more year with the same training. Training follows one rule:
 the years 2016–2021, each model on the ones it has. The pipeline runs every model it finds
 on disk (all five), and a year or lead a
-model lacks is skipped with a note, not an error. A model with no training year on disk
-(FGN) is scored raw and not calibrated; the run says so; 2022, the default test year,
-already includes it. Temperature is the big grid (68,112 cells, 30,817 in Tanzania; rain
+model lacks is skipped with a note, not an error. A model with no training year on disk is
+scored raw and not calibrated, and the run says so. FGN is calibrated on its partial
+2016–2021 hindcasts; it has no ready-made calibration (step 7c), so with `--with-fgn` the
+run computes its IDR files itself, which adds time. Temperature is the big grid (68,112 cells, 30,817 in Tanzania; rain
 has 17,028 and 7,935), so `--full` takes a while: start it, then read the dashboard when
 it ends.
 
@@ -347,8 +361,10 @@ Read once before quoting a number.
 - **The models do not share an evaluation set.** In 2022: GraphCast, IFS, both AIFS and FGN.
   In 2024: GraphCast, IFS (lead days 1, 3, 5, 7, 9), AIFS-SINGLE and FGN. In 2025:
   GraphCast, IFS, AIFS-SINGLE and FGN. Compare models on the same year.
-- **FGN is never calibrated** — four years, all after the training window — so it has
-  no CRPS, ROC, reliability or cost-loss curves; compare it on MAE, bias and correlation.
+- **FGN's calibration rests on partial training years** — 349 days of rain and 311 of
+  Tmax over 2016–2021, in seven-week blocks (no rain in 2019 or 2021, no Tmax in 2018 or
+  2019) — so its CRPS, ROC, reliability and cost-loss curves are less reliable than the
+  other models'; its MAE, bias and correlation compare like any other.
 - **AIFS rests on ~8 forecasts a month** (91 a year, every month represented), a quarter
   of a daily model's samples, so its scores are noisier — and its calibration trains on
   fewer days: 6 × 91 for each. IFS trains on 2018–2021 only.

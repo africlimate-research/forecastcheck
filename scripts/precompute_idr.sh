@@ -22,7 +22,8 @@
 #         ./scripts/precompute_idr.sh --keep                 # keep the local copies too
 #
 # Defaults: lead days 1,3,5,7,9; test years 2022,2024,2025; rain and Tmax; GraphCast,
-# IFS and both AIFS. FGN has no training year and is never calibrated. Needs gcloud with
+# IFS and both AIFS. FGN is left out (pass --models fgn to add it): its 2016-2021
+# hindcasts are partial, so a run calibrates it locally when it is on disk. Needs gcloud with
 # write access to the bucket (GOOGLE_APPLICATION_CREDENTIALS or gcloud auth login).
 set -euo pipefail
 cd "$(dirname "$0")/.."

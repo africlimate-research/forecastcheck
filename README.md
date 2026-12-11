@@ -89,7 +89,8 @@ them if you leave it out). `./scripts/run_pipeline.sh` runs the stages for you: 
 a quick slice (test year 2022, lead days 1 and 3), `--year 2024` or `2025` for another test
 year, `--full` for everything; it keeps IDR files already on disk (`--recalibrate` recomputes
 them). Training is 2016–2021, each model on the years it has (IFS
-from 2018).
+from 2018; FGN on partial hindcasts of 53–105 days a year, so its calibration is weaker).
+The ready-made calibration covers GraphCast, IFS and both AIFS, not FGN.
 
 **3. Dashboard:**
 

@@ -124,7 +124,8 @@ models_on_disk() {   # models_on_disk <shape> <variable>
 }
 
 # Of those, the models with at least one training year on disk: only they can be
-# calibrated. FGN's archive starts in 2022, so it is scored raw and never calibrated.
+# calibrated. FGN's 2016-2021 hindcasts are partial (53-105 forecast days a year), so it
+# trains on far fewer days than the daily models; without them it is scored raw only.
 trainable() {   # trainable <shape> <variable> <model...>
   local shape=$1 variable=$2 m y; shift 2
   for m in "$@"; do
